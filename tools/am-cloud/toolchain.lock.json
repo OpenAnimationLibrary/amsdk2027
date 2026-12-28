@@ -1,6 +1,6 @@
 {
   "vc_tools_version": "14.44.35207",
-  "compiler_version": "19.44.35229",
+  "compiler_version": "19.44.35230",
   "windows_sdk_version": "10.0.26100.0",
-  "provenance": "Message-test run 40258131287 on windows-2022 image 20261022.344.1 reports compiler 19.44.35229 in the same MSVC 14.44.35207 directory; Release and Debug protocol tests passed. This branch deliberately updates only that compiler patch. Windows SDK and A:M SDK remain unchanged. New native builds and an exact-binary A:M host test are required; the older host-tested record remains unchanged."
+  "provenance": "Both x64 probes in run 52227633706 (windows-2022 image 20261213.394.1) reported compiler 19.44.35230 in MSVC 14.44.35207. The A:M 19.5g Group test from run 33928660776 used 19.44.35228. Revalidate new binaries separately."
 }
