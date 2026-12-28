@@ -32,3 +32,17 @@ foundation guide's four-warning baseline rather than certifying all SDK warnings
 A future SDK or plugin using these color operations needs its own review.
 Native compile/audit/package success still does not validate the new reports
 inside A:M or promote them to known-good.
+
+## MakeaBone
+
+MakeaBone run 34072154193 exposed the same six RGBByte.h locations. The
+plugin also does not use those color-scaling operators; it obtains an existing
+ColorBuf from GetColor and passes that color to AddSegment. This change reuses
+the reviewed exact-location policy and its regression tests from the report
+branch. SDK bytes and the general warning gate are unchanged.
+
+The initial link also reported LNK4099 because the SDK archive does not include
+Matrix_64[ d ].pdb for the non-inline Rotate2VQ implementation. MakeaBone 0.1.0
+used the SDK's Rotate2VQ_inline to avoid that static object dependency.
+Version 0.1.1 computes the quaternion directly to preserve small offsets near
+both Z directions. It still avoids the static object and rejects LNK4099.

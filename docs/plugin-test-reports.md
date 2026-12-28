@@ -17,6 +17,12 @@ and raw model-space bounds/mean for finite attachment-head positions. Patch
 counts are read as returned; FindPatches/Update/MakeCurrent are never called.
 Do not equate this value to an independently recomputed render-mesh total.
 
+Model Report counts the closing CP once. The [IsLoop reference](classHCP__05.md)
+places the flag on the CP that links back to the first CP. The
+[GetNext reference](classHCP__04.md) also describes a null pointer at the end.
+The report accepts either ending at the marked CP. An unmarked cycle or a
+marked link to any other CP stops the report without displaying partial totals.
+
 ## A:M Selection Report v1
 
 Release file: **AMSelectionReport_64.hxt**.
@@ -52,7 +58,7 @@ No message pumping occurs during traversal. No pointers are kept for later use.
 
 The dedicated **Read-only A:M Report Plugins** workflow explicitly builds both
 report projects in Release and Debug. It runs the existing helper tests plus
-project guardrails, native SDK-independent bounds/mean tests, the locked builder,
+project guardrails, native C++ bounds, mean and spline traversal tests, the locked builder,
 binary audits and intact/tampered package verification. Its project/configuration
 names distinguish packages. The original **Animation Master Windows Build**
 workflow still builds AMBuildSmoke unchanged; no automatic project discovery is
@@ -68,14 +74,16 @@ On disposable data, test an empty model, one simple unjoined three-point spline,
 a one-/multi-point selection, a named group, attached spline points, and a closed
 spline. Compare reported counts to that deliberately simple construction rather
 than asserting a complex production model's totals. For the unjoined three-point
-spline, expect one spline and three CP records/attachment heads; validate this
-expectation in the actual host. Check the modified flags and that A:M remains
-usable after dismissing the report. Save/reload comparisons are separate tests.
+spline, expect one spline, three CP records and three distinct attachment heads.
+Repeat with an isolated closed spline made of three distinct, unstacked CPs.
+Expect the same counts and no cycle error. On two open three-CP splines welded
+at their middles, expect six records and five heads. Check the modified flags
+and that A:M remains usable after dismissing the report. Save/reload comparisons
+are separate tests.
 
 Record plugin/run/hash, exact A:M version, context, object construction, results
 and any failure. Test Model and Selection separately; one success does not certify
-the other. Keep the foundation and report PRs unmerged until their intended tests
-and review are complete. Test plugins that edit data (including extrusion) come
+the other. Test plugins that edit data (including extrusion) come
 after this read-only SDK-access baseline, with explicit undo/rollback design.
 
 Source API reference: the checksum-locked SDK's Include/SDK/HModel.h, HCP.h,
