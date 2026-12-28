@@ -1,4 +1,4 @@
-# MakeaBone 0.1.0
+# MakeaBone 0.1.1
 
 A simple native command for Animation:Master 19.5 x64 on Windows.
 
@@ -30,7 +30,7 @@ No Python runtime is required to use the plugin.
 
 For a local build, install Visual Studio 2022's C++ desktop workload, v143 MFC
 for x64/x86, and Windows SDK 10.0.26100.0. The cloud build uses MSVC
-14.44.35207 (compiler 19.44.35228); `toolchain.lock.json` records these versions.
+14.44.35207. See the included `toolchain.lock.json` for the exact compiler patch.
 
 1. Verify `sdk195.zip` against `sdk.lock.json` (SHA-256
    `0e917a67d9ac386ea3ad512ce97518f764cddc032957682717c862e64c112977`).
@@ -49,7 +49,9 @@ For the audited virtual build, use the repository's
 `.github/workflows/am-makeabone-windows.yml`. Its Release kit preserves the
 native package, receipt and matching PDB under `plugin/`; the original verifier
 runs from that directory. `KIT-SHA256SUMS.txt` covers the entire release kit.
-`CoordinatesTests.cpp` tests the same parser and length guard used by the dialog.
+`CoordinatesTests.cpp` tests the parser, length guard and bone orientation.
+It reconstructs the endpoint from the rotation and length, including small
+lateral offsets near both Z directions.
 
 ## Host test for this exact binary
 
@@ -63,6 +65,9 @@ and package audit leave `runtime_tested: false` in the receipt.
 - Create the default bone, then a negative-coordinate diagonal bone, and bones
   along each positive and negative axis. In Bones mode, check the exact rest
   origin/end, direction and length in A:M's properties.
+- From the origin, create bones ending at `(1, 0, 1000)` and `(1, 0, -1000)`.
+  Confirm both retain the 1 cm X offset in the rest orientation, including
+  after Undo/Redo and reopening the saved model.
 - Confirm exactly one new top-level bone per Create, unique names on repeats,
   and unchanged existing rig hierarchy, CP assignments and geometry.
 - Undo and Redo each creation; save and reload the model and check coordinates.

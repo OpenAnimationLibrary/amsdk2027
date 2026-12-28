@@ -1,4 +1,4 @@
-// MakeaBone 0.1.0. Developed for Rodney Baker with OpenAI Codex assistance.
+// MakeaBone 0.1.1. Developed for Rodney Baker with OpenAI Codex assistance.
 // Uses the Hash SDK command, AddSegment and bone-property patterns.
 #include "StdAfx.h"
 #include "Coordinates.h"
@@ -89,7 +89,8 @@ BOOL CreateBone(HModelCache *model, const float (&values)[6]) {
     const Vector direction = end - origin;
     const float length = direction.Norm();
     // A:M's unrotated bone points along +Z (see SDK E_Rebuild example).
-    const Quaternion rotation = Rotate2VQ_inline(Vector(0.0f, 0.0f, 1.0f), direction.Normalized());
+    const auto q = makeabone::RotationFromZ(direction.x, direction.y, direction.z);
+    const Quaternion rotation(q.x, q.y, q.z, q.w);
     String name = NewBoneName(model);
     const ColorBuf color = GetColor(model->CountBones());
     model->SaveAllToUndo();

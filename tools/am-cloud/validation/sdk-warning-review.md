@@ -42,6 +42,7 @@ the reviewed exact-location policy and its regression tests from the report
 branch. SDK bytes and the general warning gate are unchanged.
 
 The initial link also reported LNK4099 because the SDK archive does not include
-Matrix_64[ d ].pdb for the non-inline Rotate2VQ implementation. MakeaBone now
-uses the SDK's existing Rotate2VQ_inline implementation, avoiding that static
-object dependency. LNK4099 remains rejected; no missing symbols are concealed.
+Matrix_64[ d ].pdb for the non-inline Rotate2VQ implementation. MakeaBone 0.1.0
+used the SDK's Rotate2VQ_inline to avoid that static object dependency.
+Version 0.1.1 computes the quaternion directly to preserve small offsets near
+both Z directions. It still avoids the static object and rejects LNK4099.
