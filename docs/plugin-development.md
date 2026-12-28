@@ -48,7 +48,7 @@ public repository access is not a blanket license grant for every included item.
 
 ## Starting a new command plugin
 
-Check the current PR/base state first. While the foundation is still in draft,
+Check the current PR/base state first. While the foundation is under review,
 use an explicitly agreed stacked branch or wait for its review; do not silently
 start from a `main` which lacks the builder. After approval/merge, branch from
 the current approved base. Keep one plugin/topic per feature PR.
@@ -192,8 +192,8 @@ See the [dated validation record](plugin-build-validation.md) for the concrete
 baseline, hardening failures caught and the successful run. The [legacy API
 reference](index.md) is preserved rather than silently relabeled as SDK 19.5.
 
-[build-guide]: https://github.com/OpenAnimationLibrary/amsdk/blob/main/tools/am-cloud/README.md
-[host-test]: https://github.com/OpenAnimationLibrary/amsdk/blob/main/tools/am-cloud/HOST-TEST.md
+[build-guide]: https://github.com/OpenAnimationLibrary/amsdk2027/blob/main/tools/am-cloud/README.md
+[host-test]: https://github.com/OpenAnimationLibrary/amsdk2027/blob/main/tools/am-cloud/HOST-TEST.md
 
 Repository-file links above target the default branch after merge; during PR
 review, read the same paths on the PR head. This documentation does not deploy

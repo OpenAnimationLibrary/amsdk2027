@@ -54,8 +54,13 @@ case collisions, special files, expansion limits, CRCs, header layout and the
 four configuration-matched x64 libraries. SDK bytes are not altered.
 
 `toolchain.lock.json` selects VS 2022's **MSVC 14.44.35207**, compiler patch
-**19.44.35228**, and **Windows SDK 10.0.26100.0**, based on run #7. Selection is
-explicit in both the developer environment and MSBuild. A runner update which
+**19.44.35230**, and **Windows SDK 10.0.26100.0**. Both x64 probes in
+[run 52227633706](https://github.com/OpenAnimationLibrary/amsdk2027/actions/runs/52227633706)
+reported this compiler patch on Windows Server 2022 image `20261213.394.1`.
+The earlier Group test in A:M 19.5g applies only to the run #7 binary built
+with compiler **19.44.35228**.
+
+Selection is explicit in both the developer environment and MSBuild. A runner update which
 removes or changes that compiler fails visibly instead of silently changing
 our toolchain. Review the lock change, both builds and a new Release host test
 before adopting an update. `windows-2022` is maintained by GitHub; it is not an

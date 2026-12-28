@@ -1,4 +1,5 @@
 #include "../ReadOnlyReports/ReportCommon.h"
+#include "SplineWalk.h"
 
 CPluginApp theApp;
 
@@ -47,16 +48,10 @@ extern "C" __declspec(dllexport) BOOL HxtOnCommand(
             budget.step();
             if (!splines.insert(spline).second)
                 throw std::runtime_error("Unexpected cycle in the SDK spline list; report stopped.");
-            HCP *first = spline->GetHeadCP();
-            std::unordered_set<HCP *> onSpline;
-            for (HCP *cp = first; cp; cp = cp->GetNext()) {
+            am_reports::walkSpline(spline->GetHeadCP(), [&](HCP *cp) {
                 budget.step();
-                if (!onSpline.insert(cp).second) {
-                    if (cp == first && first->IsLoop()) break;
-                    throw std::runtime_error("Unexpected cycle in a control-point list; report stopped.");
-                }
                 points.add(cp);
-            }
+            });
         }
         std::unordered_set<HHashObject *> groups;
         HGroupContainer *container = model->GetChildGroupContainer();
