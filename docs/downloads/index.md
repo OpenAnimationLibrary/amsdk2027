@@ -61,11 +61,19 @@ Use a fresh project. Note the A:M release letter, the menu context and whether a
 | [Message Test A and B](https://github.com/OpenAnimationLibrary/amsdk2027/raw/3f632bfc7dcad1aaf7dc1282f3ae8cf9178424a4/docs/downloads/packages/AMMessageTest-win64.zip) | Install both HXTs together. On a model run Message Test A -> B, acknowledge the receiver and check that the sender resumes. | [AMMessageA](https://github.com/OpenAnimationLibrary/amsdk2027/tree/81e1404f76804b2ce2be46f94001dacba59b5d8d/tools/am-cloud/plugins/AMMessageA) · [AMMessageB](https://github.com/OpenAnimationLibrary/amsdk2027/tree/81e1404f76804b2ce2be46f94001dacba59b5d8d/tools/am-cloud/plugins/AMMessageB) |
 | [Build Smoke v2](https://github.com/OpenAnimationLibrary/amsdk2027/raw/3f632bfc7dcad1aaf7dc1282f3ae8cf9178424a4/docs/downloads/packages/AMBuildSmoke-v2-win64.zip) | Try A:M Cloud Build Test v2 on a model, group or control point. Records command discovery and context in a local diagnostic log. | [AMBuildSmoke](https://github.com/OpenAnimationLibrary/amsdk2027/tree/378fb806d29b6bf45343578453575ac4f42e50fa/tools/am-cloud/plugins/AMBuildSmoke) |
 
-## Download the source examples
+## Browse the source examples
 
-[AM-SDK-Examples.zip](https://github.com/OpenAnimationLibrary/amsdk2027/raw/e0bbdf1accfa76647ed29bb06e6646c4bdea2ab9/docs/downloads/AM-SDK-Examples.zip) includes Make Group, Project Probe, the standalone shader test, the Python inspector and a synthetic `Panel.mdl` with eight control points. These are source exercises. The ZIP contains a build guide and no native modules.
+**Download withdrawn.** Chrome reported “Virus Detected” for `AM-SDK-Examples.zip`. The cause remains unconfirmed. Leave the archive blocked. If you have a matching antivirus alert, record the detection name and affected filename without sharing personal paths.
 
-SHA-256 · `8eb17b2b787d6f7fdb8c7fdd6405dc5c9837eb88f9b915db1120a228f98211ff`
+These pages can be read in the browser. The model walkthrough includes its input and expected results.
+
+| Exercise | What to inspect |
+|---|---|
+| [Panel model](../guide/formats.md#walk-through-one-model) | Trace four positions, four references and one patch, including the forward reference on line 13. |
+| [Python inspector](https://github.com/OpenAnimationLibrary/amsdk2027/blob/main/examples/sdk-guide/am_inspect.py) · [Tests](https://github.com/OpenAnimationLibrary/amsdk2027/blob/main/examples/sdk-guide/test_inspect.py) | See how the reader preserves source bytes and distinguishes mesh splines from animation curves. |
+| [Project Probe](https://github.com/OpenAnimationLibrary/amsdk2027/tree/main/examples/sdk-guide/ProjectProbe) | Follow the wizard callbacks and compare them with the simulated host. |
+| [Shader arithmetic](https://github.com/OpenAnimationLibrary/amsdk2027/blob/main/examples/sdk-guide/shader_math.cpp) | Inspect the light threshold, blend and transparency checks. |
+| [Make Group](https://github.com/OpenAnimationLibrary/amsdk2027/tree/8cb02b24b5b7154475e071a28afa984cb44dc8ea/tools/am-cloud/plugins/MakeGroup) | Compare the cube geometry test with the model-editing command. |
 
 ## Source and verification
 

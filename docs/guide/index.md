@@ -13,7 +13,7 @@ Start with the object you want to change. For example, moving a wall corner, sha
 
 ## First session
 
-1. Download [AM-SDK-Examples.zip](https://github.com/OpenAnimationLibrary/amsdk2027/raw/e0bbdf1accfa76647ed29bb06e6646c4bdea2ab9/docs/downloads/AM-SDK-Examples.zip) or open the [companion examples](https://github.com/OpenAnimationLibrary/amsdk2027/tree/3d8d7c0b0745bf94cc4d421a2a063ec9b23546a8/examples/sdk-guide). Use the Python inspector on the small Panel example in [file formats](formats.md). Change the target of one attachment to a nonexistent ID. The inspector should report a missing reference. Restore it before continuing.
+1. Open the [source index](../downloads/index.md#browse-the-source-examples). Follow the [Panel walkthrough](formats.md#walk-through-one-model) and compare the input with the expected inspector results. Change the target of one attachment to a nonexistent ID. The inspector should report a missing reference. Restore it before continuing.
 2. Run the standalone callback and shader tests. These exercise menu decisions and rendering arithmetic without opening A:M. For native development, build Project Probe against your own matching SDK. Open two test projects with different frame rates. The displayed FPS should change while the SDK tick rate stays at 135,000 per second.
 3. To see the same geometry through the host, inspect a spline in the model cache and compare the result with an instance in a posed frame. Record the space and evaluation time of each position before comparing coordinates.
 4. To test interoperability, load a copy in OT3D. Compare the patch outline, the moving point at a chosen frame and the appearance of a material over dark and light backgrounds. Test save and reopen in each application separately.
