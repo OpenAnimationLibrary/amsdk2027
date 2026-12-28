@@ -37,6 +37,24 @@ def fixture(points=None, indices=None):
     return data, binary
 
 
+def sparse_overlay(data, binary, accessor, indices, values, index_type=5121):
+    # Use both view and accessor offsets. Sparse data is packed independently
+    # of the byteStride on the base vertex buffer.
+    fmt = {5121: 'B', 5123: 'H', 5125: 'I'}[index_type]
+    first = len(data['bufferViews'])
+    for payload in (struct.pack('<' + fmt * len(indices), *indices), values):
+        binary += b'\0' * (-len(binary) % 4)
+        data['bufferViews'].append({'buffer': 0, 'byteOffset': len(binary),
+                                    'byteLength': 4 + len(payload)})
+        binary += b'\0' * 4 + payload
+    data['buffers'][0]['byteLength'] = len(binary)
+    data['accessors'][accessor]['sparse'] = {
+        'count': len(indices),
+        'indices': {'bufferView': first, 'byteOffset': 4, 'componentType': index_type},
+        'values': {'bufferView': first + 1, 'byteOffset': 4}}
+    return binary
+
+
 def encode(data, binary):
     header = json.dumps(data, separators=(',', ':')).encode()
     header += b' ' * (-len(header) % 4)
@@ -229,6 +247,54 @@ class GLBImportTests(unittest.TestCase):
         data['accessors'][0]['sparse']={'count':4,'indices':{'bufferView':2,'componentType':5121},'values':{'bufferView':0}}
         self.assertEqual(self.run_file(data,binary)['quads'],1)
         self.run_file(data,binary[:-4]+bytes([0,2,1,3]),valid=False)
+
+    def test_sparse_positions_with_interleaved_base(self):
+        # Each 16-byte base record has UVs followed by a position. The two
+        # 12-byte replacements restore the off-diagonal corners of a square.
+        points = [(0, 0, 0), (9, 9, 9), (1, 1, 0), (8, 8, 8)]
+        expected = self.run_file(*fixture())
+        for index_type in (5121, 5123, 5125):
+            with self.subTest(index_type=index_type):
+                data, original = fixture(points)
+                records = b''.join(struct.pack('<2H3f', 0, 0, *p) for p in points)
+                binary = records + original[48:]
+                data['bufferViews'][0].update(byteLength=len(records), byteStride=16)
+                data['bufferViews'][1]['byteOffset'] = len(records)
+                data['accessors'][0]['byteOffset'] = 4
+                data['accessors'].append({'bufferView': 0, 'type': 'VEC2', 'count': 4,
+                                          'componentType': 5123, 'normalized': True})
+                data['meshes'][0]['primitives'][0]['attributes']['TEXCOORD_0'] = 2
+                values = struct.pack('<6f', 1, 0, 0, 0, 1, 0)
+                binary = sparse_overlay(data, binary, 0, [1, 3], values, index_type)
+                self.assertEqual(self.run_file(data, binary), expected)
+                for view in data['bufferViews'][-2:]:
+                    view['byteStride'] = 16
+                    self.run_file(data, binary, valid=False)
+                    del view['byteStride']
+                data['bufferViews'][-1]['byteLength'] -= 1
+                self.run_file(data, binary, valid=False)
+
+    def test_sparse_interleaved_uv_and_normal_seams(self):
+        # Duplicated vertices 0/3 and 2/4 must match across the diagonal.
+        points = [(0,0,0), (1,0,0), (1,1,0), (0,0,0), (1,1,0), (0,1,0)]
+        for kind, fmt, component, good, bad in (
+                ('TEXCOORD_0', '2H', 5123, (32768, 65535), (0, 0)),
+                ('NORMAL', '3f', 5126, (0, 0, 1), (0, 1, 0))):
+            with self.subTest(kind=kind):
+                data, binary = fixture(points, list(range(6)))
+                stride = struct.calcsize('<' + fmt) + 4
+                data['bufferViews'].append({'buffer': 0, 'byteOffset': len(binary),
+                                            'byteLength': 6 * stride, 'byteStride': stride})
+                for i in range(6):
+                    binary += struct.pack('<' + fmt + '4x', *(bad if i in (0, 4) else good))
+                data['accessors'].append({'bufferView': 2, 'type': 'VEC' + str(len(good)),
+                                          'componentType': component, 'count': 6,
+                                          'normalized': component == 5123})
+                data['meshes'][0]['primitives'][0]['attributes'][kind] = 2
+                binary = sparse_overlay(data, binary, 2, [0, 4], struct.pack('<' + fmt, *good) * 2)
+                self.assertEqual(self.run_file(data, binary)['paired'], 1)
+                seam = struct.pack('<' + fmt, *bad)
+                self.assertEqual(self.run_file(data, binary[:-len(seam)] + seam)['paired'], 0)
 
     def test_uv_and_normal_seams_not_dissolved(self):
         for kind,components,values in (

@@ -1,12 +1,19 @@
-# AMGLBImport 0.1.7 native host acceptance — pending
+# AMGLBImport 0.1.8 native host acceptance — pending
 
 Record the exact HXT SHA-256 from the original receipt, A:M version, Release/Debug
 host type, OS, menu context and results. Keep `runtime_tested: false` in the
 build-generated receipt; append independent host evidence in a reviewed update.
 
-New routing regression:
+### Sparse attribute check
 
-- Confirm the popup/dialog version is **0.1.7**, then reimport the unchanged
+Compare an interleaved GLB with sparse position, normal or UV replacements
+against a copy with the same values baked into the vertex buffer. Use identical
+import settings. Check the preview bounds, resulting CP positions and patch
+counts. Inspect shared edges for unintended splits, then save and reopen.
+
+### Routing regression
+
+- Confirm the popup/dialog version is **0.1.8**, then reimport the unchanged
   `Low_Poly_Quad_Sunglasses.glb` at target 0. Test omission both off and on.
   Expected: 406 patches, 424 mesh vertices / 848 spline CP records, 11 part
   selection groups and 25 colored material groups. Both brass hinge backs must
@@ -24,7 +31,7 @@ New routing regression:
 
 New option checks, in addition to the default-behavior checks below:
 
-- Verify the dialog title is 0.1.7. Target `0` and omission off preserve 0.1.5
+- Verify the dialog title is 0.1.8. Target `0` and omission off preserve 0.1.5
   conversion counts. Changing either option disables Import until Update preview.
   Enter/Import must never use stale results. Reject invalid/out-of-range targets.
 - Set a lower patch budget on a dense curved mesh. Review target versus actual,

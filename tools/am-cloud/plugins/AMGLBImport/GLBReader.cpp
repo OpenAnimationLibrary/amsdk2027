@@ -73,16 +73,48 @@ void CheckBuffers(cgltf_data& d){
         if(a.is_sparse){const auto& s=a.sparse;const size_t c=cgltf_component_size(s.indices_component_type);
             if(!s.indices_buffer_view||!s.values_buffer_view||s.count>a.count||!c||
                (s.indices_component_type!=cgltf_component_type_r_8u&&s.indices_component_type!=cgltf_component_type_r_16u&&s.indices_component_type!=cgltf_component_type_r_32u))throw Error("Invalid sparse accessor.");
+            if(s.indices_buffer_view->stride||s.values_buffer_view->stride)throw Error("Sparse indices and replacement values must be tightly packed.");
             Span(s.indices_byte_offset,c,s.count,c,s.indices_buffer_view->size);
             Span(s.values_byte_offset,element,s.count,element,s.values_buffer_view->size);
             if((s.indices_byte_offset+s.indices_buffer_view->offset)%c||(s.values_byte_offset+s.values_buffer_view->offset)%component)throw Error("Misaligned sparse data.");
         }
     }
 }
+uint32_t SparseIndex(const cgltf_accessor& a,size_t k){
+    const auto& s=a.sparse;
+    const size_t width=cgltf_component_size(s.indices_component_type);
+    const auto* data=cgltf_buffer_view_data(s.indices_buffer_view);
+    if(!data)throw Error("Missing sparse index data.");
+    const auto* p=data+s.indices_byte_offset+k*width;
+    uint32_t value=0;
+    for(size_t j=0;j<width;++j)value|=uint32_t(p[j])<<(8*j);
+    if(value>=a.count)throw Error("Sparse index is outside the vertex array.");
+    return value;
+}
 std::vector<float> Unpack(const cgltf_accessor* a,cgltf_type type,size_t count){
     if(!a||a->type!=type||a->count!=count)throw Error("Missing or mismatched vertex attributes.");
-    std::vector<float> result(count*cgltf_num_components(type));
-    if(cgltf_accessor_unpack_floats(a,result.data(),result.size())!=result.size())throw Error("Cannot decode vertex attributes.");
+    const size_t components=cgltf_num_components(type);
+    std::vector<float> result(count*components);
+    // This cgltf revision uses the base stride for sparse values too. Decode
+    // the base separately, including its zero-fill when there is no base view.
+    cgltf_accessor base=*a;
+    base.is_sparse=false;
+    if(cgltf_accessor_unpack_floats(&base,result.data(),result.size())!=result.size())throw Error("Cannot decode vertex attributes.");
+    if(a->is_sparse){
+        const auto& s=a->sparse;
+        // Keep the component format and normalization, but use the packed
+        // element size checked by CheckBuffers, even for an interleaved base.
+        cgltf_accessor values=base;
+        values.buffer_view=s.values_buffer_view;
+        values.offset=s.values_byte_offset;
+        values.count=s.count;
+        values.stride=cgltf_calc_size(type,a->component_type);
+        for(size_t k=0;k<s.count;++k){
+            const size_t target=SparseIndex(*a,k);
+            if(!cgltf_accessor_read_float(&values,k,result.data()+target*components,components))
+                throw Error("Cannot decode sparse vertex attributes.");
+        }
+    }
     for(float f:result)if(!std::isfinite(f))throw Error("Non-finite vertex attributes.");
     return result;
 }
@@ -179,10 +211,10 @@ Plan ReadGLB(const std::vector<uint8_t>& bytes){
     if(cgltf_load_buffers(&options,&d,nullptr)!=cgltf_result_success||cgltf_validate(&d)!=cgltf_result_success)throw Error("GLB buffer, scene, or accessor validation failed.");
     // Check sparse ordering, not just the maximum index.
     for(size_t i=0;i<d.accessors_count;++i)if(d.accessors[i].is_sparse){const auto& a=d.accessors[i];const auto& s=a.sparse;
-        const auto* p=static_cast<const uint8_t*>(s.indices_buffer_view->buffer->data)+s.indices_buffer_view->offset+s.indices_byte_offset;
-        const size_t width=cgltf_component_size(s.indices_component_type);uint32_t previous=0;
-        for(size_t k=0;k<s.count;++k){uint32_t value=0;for(size_t j=0;j<width;++j)value|=uint32_t(p[k*width+j])<<(8*j);
-            if(value>=a.count||(k&&value<=previous))throw Error("Sparse accessor indices must be ordered and unique.");
+        uint32_t previous=0;
+        for(size_t k=0;k<s.count;++k){
+            const uint32_t value=SparseIndex(a,k);
+            if(k&&value<=previous)throw Error("Sparse accessor indices must be ordered and unique.");
             previous=value;
         }
     }

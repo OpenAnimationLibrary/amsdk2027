@@ -1,8 +1,21 @@
-# AMGLBImport 0.1.7 — Animation:Master GLB importer
+# AMGLBImport 0.1.8 — Animation:Master GLB importer
 
 Developed for Rodney Baker / OpenAnimationLibrary with OpenAI Codex assistance.
 Windows x64, A:M 19.5 SDK, native C++ command HXT. This is an updated host-test
 candidate: successful CI builds do not certify behavior inside A:M.
+
+## Sparse vertex attributes in 0.1.8
+
+A GLB can store several attributes in the same vertex record and supply
+replacements for selected vertices in a separate, tightly packed array.
+The importer now reads each base record at its declared stride and each
+replacement at its own element size. This preserves small sets of position,
+normal and UV edits without introducing false seams. Missing base data starts
+at zero. Sparse triangle index buffers remain unsupported.
+
+The native tests compare an interleaved square with its dense equivalent, check
+8-, 16- and 32-bit sparse indices, and verify that genuine normal and UV seams
+survive. The pinned cgltf and meshoptimizer sources are unchanged.
 
 ## Fix in 0.1.7: missing box faces prevented colors
 
@@ -220,7 +233,7 @@ the model. A:M SDK internal allocation/exception behavior remains host-dependent
 ## Build in Visual Studio
 
 Install VS 2022 C++ desktop tools, dynamic MFC, MSVC 14.44.35207 and Windows SDK
-10.0.26100.0. Compiler identity is 19.44.35228; see `toolchain.lock.json`.
+10.0.26100.0. The included `toolchain.lock.json` records the exact compiler patch.
 Extract the included checksum-verified `sdk195.zip` into a sibling `sdk` directory,
 so `sdk/SDK/V19_5/Include/SDK/Entry.h` exists next to `source`.
 Open `source/AMGLBImport.sln`, select Release | x64, and build. Override `AMSdkRoot`
