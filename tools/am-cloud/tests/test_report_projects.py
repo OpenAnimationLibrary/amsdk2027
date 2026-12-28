@@ -26,7 +26,7 @@ class ReportProjectTests(unittest.TestCase):
         # A narrow regression guard against accidental editing API use, not proof
         # of arbitrary code safety or absence of SDK-internal side effects.
         sources = [ROOT / n / (n + '.cpp') for n in NAMES]
-        sources += [ROOT / 'ReadOnlyReports/ReportCommon.h']
+        sources += [ROOT / 'ReadOnlyReports/ReportCommon.h', ROOT / 'AMModelReport/SplineWalk.h']
         banned = r'->(?:SetPosition|SetChanged|OnModified|OffModified|FindPatches|Update|MakeCurrent|CreateGroup|AddCP|RemoveCP|CopyExtrude|DeleteCP|Save)\s*\('
         for path in sources:
             with self.subTest(file=path.name):
