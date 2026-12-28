@@ -10,7 +10,7 @@ Build a plug-in, study the format of an A:M file or bring an animated model into
 | [Shaders and materials](docs/guide/shaders.md) | Rendering callbacks, examples, material evaluation and pass diagnostics. |
 | [A:M file formats](docs/guide/formats.md) | Text models, Actions, choreographies, materials and projects, with a one-patch exercise. |
 | [Using A:M resources in OT3D](docs/ot3d/index.md) | A 25-frame walkthrough, asset support, rigging, sculpting and troubleshooting. |
-| [Examples and tests](examples/sdk-guide/README.md) · [ZIP](https://github.com/OpenAnimationLibrary/amsdk2027/raw/e0bbdf1accfa76647ed29bb06e6646c4bdea2ab9/docs/downloads/AM-SDK-Examples.zip) | Python inspector, shader arithmetic and a C++ wizard with mock callbacks. |
+| [Browse the examples and tests](examples/sdk-guide/README.md) | Python inspector, shader arithmetic and a C++ wizard with mock callbacks. |
 | [Historical SDK reference](docs/index.md) | Doxygen pages converted to Markdown, including the original development notes. |
 
 ## Run locally

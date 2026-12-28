@@ -19,7 +19,7 @@ The effect headers expose virtual methods. [Rendering plug-ins](shaders.md) cove
 
 ## Build and check Project Probe
 
-The [Project Probe source](https://github.com/OpenAnimationLibrary/amsdk2027/tree/3d8d7c0b0745bf94cc4d421a2a063ec9b23546a8/examples/sdk-guide/ProjectProbe) lives in `examples/sdk-guide/ProjectProbe/` and is included in [AM-SDK-Examples.zip](https://github.com/OpenAnimationLibrary/amsdk2027/raw/e0bbdf1accfa76647ed29bb06e6646c4bdea2ab9/docs/downloads/AM-SDK-Examples.zip). Its only command displays the active project's FPS and the SDK tick rate. The callback logic has been exercised with test doubles. The Windows build, loader and menu still require a test with A:M.
+The [Project Probe source](https://github.com/OpenAnimationLibrary/amsdk2027/tree/3d8d7c0b0745bf94cc4d421a2a063ec9b23546a8/examples/sdk-guide/ProjectProbe) lives in `examples/sdk-guide/ProjectProbe/`. Its only command displays the active project's FPS and the SDK tick rate. The callback logic has been exercised with test doubles. The Windows build, loader and menu still require a test with A:M.
 
 1. Extract the full 19.5 SDK, preserving the header tree. Find the directory that contains both `Include` and `Lib`. Check for `Include\SDK\Entry.h` and `Include\3rdParty`. A checkout that only has the top-level headers lacks these dependencies.
 2. Open an x64 Developer Command Prompt for Visual Studio 2022 with Desktop C++, v143 MFC and the Windows SDK installed.

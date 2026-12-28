@@ -1,5 +1,7 @@
 # Animation:Master SDK exercises
 
+**Archive notice.** The previous examples ZIP was withdrawn after a reported antivirus detection. Leave it blocked. The [source index](../../docs/downloads/index.md#browse-the-source-examples) and [Panel walkthrough](../../docs/guide/formats.md#walk-through-one-model) are available for inspection in the browser.
+
 Start with the Python inspector or the two standalone C++ tests. Both paths work without Animation:Master. The optional **Project Probe** wizard uses the Windows x64 A:M 19.5 SDK and reads the current project's frame rate.
 
 Run the commands below from `examples/sdk-guide`. They use synthetic test data in the source files. The examples include no SDK libraries, project assets or prebuilt plug-ins.

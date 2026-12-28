@@ -20,7 +20,7 @@ Record the original bytes, root, `ProductVersion`, optional `Release`, encoding 
 
 ## Run the read-only inspector
 
-From the repository root, use Python 3.11 or newer. Save the example in the next section as `Panel.mdl` in that directory, or copy the supplied panel from [AM-SDK-Examples.zip](https://github.com/OpenAnimationLibrary/amsdk2027/raw/e0bbdf1accfa76647ed29bb06e6646c4bdea2ab9/docs/downloads/AM-SDK-Examples.zip). The inspector and its tests use the standard library.
+The [Panel walkthrough](#walk-through-one-model) includes the complete input and expected results for reading in the browser. The [inspector source](https://github.com/OpenAnimationLibrary/amsdk2027/blob/main/examples/sdk-guide/am_inspect.py) and tests use the Python 3.11 standard library. For a local test in a reviewed checkout, save the example as `Panel.mdl` in the repository root.
 
 ```sh
 python -B -m unittest discover -s examples/sdk-guide -p "test_inspect.py" -v
