@@ -1,4 +1,5 @@
 #include "Adapter.h"
+#include "EditGuards.h"
 #include <memory>
 #include <unordered_set>
 #include <utility>
@@ -27,7 +28,7 @@ std::vector<Record> enumerate(HModelCache *model) {
             if (!head) throw std::runtime_error("A control point has no attached-stack head.");
             auto *next = cp->GetNext();
             result.push_back({cp,{identity(cp),identity(s),identity(head),identity(cp->GetPrev()),identity(next),cp->GetID()}});
-            if (next == first) break;
+            if (endOfSpline(cp->IsLoop() != FALSE, next, first)) break;
             cp = next;
         }
     }

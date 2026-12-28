@@ -1,4 +1,5 @@
 #include "Adapter.h"
+#include "EditGuards.h"
 #include "resource.h"
 #include "WindowFrame.h"
 #include <memory>
@@ -13,6 +14,7 @@ constexpr wchar_t settingsKey[] = L"Software\\OpenAnimationLibrary\\Setbiaser";
 struct State {
     HWND window{};
     HHOOK hook{};
+    bool initialized{};
     bool routing{}, filling{}, working{}, dirty{}, dragging{}, collapsed{}, closing{};
     int field = -1, originX{}, expandedHeight{}, sensitivity = 1;
     double startValue{};
@@ -114,7 +116,7 @@ void begin(State &s, int field) {
 void commit(State &s, bool reset = false) {
     if (!reset && (!s.dirty || s.field<0)) return;
     sb::Edit edit;
-    if (reset) { s.baseline = s.binding->read(s.entire); edit.reset=true; }
+    if (reset) { edit.reset=true; }
     else {
         edit = {static_cast<std::size_t>(s.field),s.operation,sb::parse(fieldText(s.window,s.field)),s.linked,false};
     }
@@ -183,12 +185,14 @@ void options(State &s) {
     const auto choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,r.left,r.bottom,0,s.window,nullptr);
     DestroyMenu(menu);
     if (choice>=10 && choice<=12) s.sensitivity=static_cast<int>(choice)-10;
-    if (choice==20 && MessageBoxW(s.window,
-        s.entire?L"Reset ALL eligible spline biases in this model, including hidden CPs, to 100% magnitude and zero angles?":
-        L"Reset all six biases on the bound eligible selection to 100% magnitude and zero angles?",
-        L"Setbiaser - reset biases",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING)==IDYES) commit(s,true);
+    if (choice==20 && sb::prepareReset(s, [&](bool entire) {
+        return MessageBoxW(s.window,
+            entire ? L"Reset ALL eligible spline biases in this model, including hidden CPs, to 100% magnitude and zero angles?" :
+                     L"Reset all six biases on the bound eligible selection to 100% magnitude and zero angles?",
+            L"Setbiaser - reset biases",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING)==IDYES;
+    })) commit(s,true);
     if (choice==21) MessageBoxW(s.window,
-        L"Setbiaser 0.1.1-preview\nInspired by Emilio Le Roux's Setbias.\nNew implementation with AI assistance.\n\n"
+        L"Setbiaser 0.1.2-preview\nInspired by Emilio Le Roux's Setbias.\nNew implementation with AI assistance.\n\n"
         L"Selection is explicitly bound when invoked. Re-run the plugin to rebind.\n"
         L"Drag <> horizontally; Shift is fine. Enter/Tab commits text; Escape cancels an edit.\n"
         L"Close with X, Close, Alt+F4, or Escape when idle.\n"
@@ -282,7 +286,7 @@ INT_PTR CALLBACK procedure(HWND h, UINT msg, WPARAM w, LPARAM l) {
     if (msg==WM_INITDIALOG) s->window=h;
     if (msg==WM_DESTROY) {
         // Save while HWND geometry is valid, before non-client destruction.
-        savePlacement(*s);
+        if (s->initialized) savePlacement(*s);
         return FALSE;
     }
     if (msg==WM_NCDESTROY) {
@@ -306,7 +310,10 @@ INT_PTR CALLBACK procedure(HWND h, UINT msg, WPARAM w, LPARAM l) {
                 if(!SetWindowSubclass(GetDlgItem(h,IDC_SCRUB0+f),scrub,1,static_cast<DWORD_PTR>(f)))
                     throw std::runtime_error("Cannot initialize numeric scrub controls.");
             }
-            loadPlacement(*s); refresh(*s); return TRUE;
+            loadPlacement(*s);
+            refresh(*s);
+            s->initialized = true;
+            return TRUE;
         }
         if (msg==refreshMessage) { refresh(*s,w!=0); return TRUE; }
         if (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE && !s->working) {
@@ -381,7 +388,7 @@ extern "C" __declspec(dllexport) BOOL HxtOnCommand(HTreeObject *object,std::uint
             if(GetCapture() && IsChild(active->window,GetCapture()))ReleaseCapture();
             active->binding=binding;active->entire=false;active->baseline={};
             SendDlgItemMessageW(active->window,IDC_SCOPE,CB_SETCURSEL,0,0);
-            SetWindowTextA(active->window,("Setbiaser 0.1.1 - "+binding->name()).c_str());
+            SetWindowTextA(active->window,("Setbiaser 0.1.2 - "+binding->name()).c_str());
             refresh(*active); ShowWindow(active->window,SW_SHOWNORMAL); SetForegroundWindow(active->window); return TRUE;
         }
         // Retain callback code after the exported command returns.
@@ -392,11 +399,17 @@ extern "C" __declspec(dllexport) BOOL HxtOnCommand(HTreeObject *object,std::uint
         active=std::make_shared<State>();active->binding=binding;
         HWND window=CreateDialogParamW(AfxGetInstanceHandle(),MAKEINTRESOURCEW(IDD_SETBIASER),owner,procedure,0);
         if(!window) {active.reset();throw std::runtime_error("Cannot create the Setbiaser palette.");}
+        // A failed WM_INITDIALOG can still leave a valid HWND. Do not install
+        // the input hook or show a palette with incomplete controls or data.
+        if (!active || active->window != window || !active->initialized) {
+            DestroyWindow(window);
+            throw std::runtime_error("Setbiaser could not initialize the palette. Check the model and selection.");
+        }
         if (!sb::window::hasPaletteFrame(window)) {
             closePalette(*active);
             throw std::runtime_error("Setbiaser did not receive a caption and close controls.");
         }
-        SetWindowTextA(window,("Setbiaser 0.1.1 - "+binding->name()).c_str());
+        SetWindowTextA(window,("Setbiaser 0.1.2 - "+binding->name()).c_str());
         active->hook=SetWindowsHookExW(WH_GETMESSAGE,inputHook,nullptr,GetCurrentThreadId());
         if(!active->hook){DestroyWindow(window);throw std::runtime_error("Cannot route modeless palette input safely.");}
         ShowWindow(window,SW_SHOW);return TRUE;

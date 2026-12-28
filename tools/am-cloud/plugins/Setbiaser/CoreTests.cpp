@@ -1,4 +1,5 @@
 #include "BiasCore.h"
+#include "EditGuards.h"
 #include <iostream>
 #include <functional>
 #include <cstring>
@@ -7,8 +8,39 @@ static int checks = 0;
 static void require(bool condition) { ++checks; if (!condition) throw std::runtime_error("Regression check failed: " + std::to_string(checks)); }
 static void close(double a, double b) { require(std::abs(a-b) < 0.00003); }
 static void rejects(const std::function<void()> &f) { bool caught = false; try { f(); } catch (const std::exception &) { caught = true; } require(caught); }
+static void editGuards() {
+    struct Snapshot { std::vector<int> samples; };
+    struct Binding {
+        int value = 1;
+        Snapshot read(bool entire) const { return {{entire ? 2 : value}}; }
+    } original, replacement;
+    struct State {
+        Binding *binding;
+        int window = 1;
+        bool entire = false, closing = false;
+        Snapshot baseline{};
+    } s{&original};
+    require(!sb::prepareReset(s, [](bool) { return false; }));
+    require(s.baseline.samples.empty());
+    require(sb::prepareReset(s, [&](bool entire) { original.value = 9; return !entire; }));
+    require(s.baseline.samples.front() == 1); // commit must compare against the old value
+    rejects([&] { sb::prepareReset(s, [&](bool) { s.binding = &replacement; return true; }); });
+    rejects([&] { sb::prepareReset(s, [&](bool) { s.entire = true; return true; }); });
+    require(sb::prepareReset(s, [](bool entire) { return entire; }));
+    require(s.baseline.samples.front() == 2);
+    rejects([&] { sb::prepareReset(s, [&](bool) { s.window = 0; return true; }); });
+
+    require(!sb::endOfSpline(false, &replacement, &original));
+    require(sb::endOfSpline(false, nullptr, &original));
+    require(sb::endOfSpline(true, nullptr, &original));
+    require(sb::endOfSpline(true, &original, &original));
+    rejects([&] { sb::endOfSpline(false, &original, &original); });
+    rejects([&] { sb::endOfSpline(true, &replacement, &original); });
+}
+
 int main() {
     try {
+        editGuards();
         const sb::Units u;
         sb::Values a{0.75F, 1.25F, -0.0872664626F, 0.174532925F, 0.25F, -0.5F};
         const auto saved = a;

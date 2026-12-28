@@ -1,4 +1,4 @@
-# Setbiaser 0.1.1-preview
+# Setbiaser 0.1.2-preview
 
 A compact, native, modeless bias editor for Animation:Master 19.5 Windows x64.
 Inspired by Emilio Le Roux's Setbias; this is a new implementation, not recovered
@@ -8,6 +8,13 @@ original source or a compatibility claim. Developed with AI assistance.
 A successful Windows build does not establish A:M runtime behavior or native undo
 grouping. The initial implementation deliberately uses explicit selection binding
 and commit-on-release instead of unverified selection notifications/live writes.
+
+## 0.1.2 edit checks
+
+Reset captures the eligible points and values before asking for confirmation.
+Changing the binding, scope or values invalidates the pending reset. A malformed
+spline closure also stops the edit. If the controls or first model read fail to
+initialize, Setbiaser closes the incomplete window before routing keyboard input.
 
 ## 0.1.1 window fix
 
@@ -23,7 +30,7 @@ On the first launch after this upgrade, the palette centers over A:M.
 Unversioned coordinates from the borderless build are ignored once; subsequent
 closes save the movable palette's position. Restored positions are clamped into
 a monitor work area, including monitors with negative coordinates. The title
-identifies **Setbiaser 0.1.1** so an old loaded binary is apparent.
+identifies **Setbiaser 0.1.2** so an old loaded binary is apparent.
 
 Native Windows regression tests create this exact dialog resource and check its
 frame, caption hit-testing, enabled Move/Close commands, owner-relative and saved
@@ -140,7 +147,7 @@ g++ -std=c++20 -O2 -Wall -Wextra -Werror CoreTests.cpp -o core-tests
 ./core-tests
 ```
 
-Initial local result: 6,253 checks passed. See CI for the exact Windows commit,
+The tests also cover reset confirmation and malformed spline links. See CI for the exact Windows commit,
 compiler result and package identity. Existing SDK and repository notices remain
 unchanged; this source does not relicense the SDK.
 
@@ -154,5 +161,7 @@ model and project, compare values, patch shape and unrelated model data. Test
 empty selection, entire model, hidden/locked points, attached crossings, closed
 loops, open endpoints and hooks. Rebind after selection/Undo/topology changes;
 close/switch model/project with the palette open and during uncommitted input.
+Test Reset with Cancel and Yes on a bound selection and on the entire model.
+Verify that a changed target during confirmation cannot receive the reset.
 Test caption roll-up, keyboard routing, 100/150/200% scaling and a dense model.
 No item on this host test list is claimed as passed by the automated build.
