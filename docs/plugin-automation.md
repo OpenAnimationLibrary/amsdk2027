@@ -14,7 +14,7 @@ missing requirements, not for an SDK already present in the repository.
 A useful handoff specification is:
 
 ```yaml
-repository: OpenAnimationLibrary/amsdk
+repository: OpenAnimationLibrary/amsdk2027
 operation: prepare-draft-pr
 base: verify-current-approved-base
 project: tools/am-cloud/plugins/MyPlugin/MyPlugin.vcxproj
@@ -79,7 +79,7 @@ command's exit code in unattended scripts; PowerShell does not universally
 turn a nonzero native exit into a terminating exception.
 
 ```powershell
-$Repo = 'OpenAnimationLibrary/amsdk'
+$Repo = 'OpenAnimationLibrary/amsdk2027'
 gh pr view 3 --repo $Repo --json number,state,isDraft,baseRefName,headRefName,headRefOid,url
 if ($LASTEXITCODE -ne 0) { throw 'Cannot read PR state.' }
 gh pr checks 3 --repo $Repo
@@ -98,7 +98,7 @@ This section applies **only after** the workflow is available on the default
 branch. For the existing sample:
 
 ```powershell
-$Repo = 'OpenAnimationLibrary/amsdk'
+$Repo = 'OpenAnimationLibrary/amsdk2027'
 $Branch = 'build/am-plugins-sdk195' # Verify the intended branch still exists.
 $Project = 'tools/am-cloud/plugins/AMBuildSmoke/AMBuildSmoke.vcxproj'
 $Ref = [uri]::EscapeDataString($Branch)
