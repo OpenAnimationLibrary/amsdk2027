@@ -1,7 +1,7 @@
 # Instructions for repository automation
 
 These instructions apply to human-assisted scripts and coding agents working
-in `OpenAnimationLibrary/amsdk`. They are project workflow rules, not permission
+in `OpenAnimationLibrary/amsdk2027`. They are project workflow rules, not permission
 to access unrelated accounts, disclose credentials, or override higher-priority
 instructions. An authorized development task does not by itself authorize a
 merge, installation, release, repository-visibility change or paid resource.

@@ -16,7 +16,7 @@ The screenshot itself is not copied into the repository.
 | --- | --- |
 | PR head | `378fb806d29b6bf45343578453575ac4f42e50fa` |
 | Checked-out PR test ref | `2c4c2423ba3099c04214b36947fa48fa8f4f1c2d` |
-| Run | [33928660776 / #7](https://github.com/OpenAnimationLibrary/amsdk/actions/runs/33928660776) |
+| Run | [33928660776 / #7](https://github.com/OpenAnimationLibrary/amsdk2027/actions/runs/33928660776) |
 | HXT | `AMBuildSmoke_64.hxt`, Release x64 |
 | HXT SHA-256 | `6f0c04b7a7a65abd21f7789b5271e7af5501eb0cab57baa3fc317913f0ff790a` |
 
@@ -28,7 +28,7 @@ command is non-model-editing by design; no independent model diff was performed.
 
 ## Hardened pipeline: run #10, attempt 1
 
-[Run 33930591381 / #10](https://github.com/OpenAnimationLibrary/amsdk/actions/runs/33930591381)
+[Run 33930591381 / #10](https://github.com/OpenAnimationLibrary/amsdk2027/actions/runs/33930591381)
 passed both **Windows Release** and **Windows Debug**. PR head was
 `4d790889b627e2b566551489bdfe6be428877986`; checkout was
 `035e62887b95765432bc968f3a7d591ffff9bc89`. The checkout is a GitHub PR test merge
@@ -72,12 +72,12 @@ requiring a repeat host test. It does not replace run #7's human evidence.
 
 ## Failures caught during hardening
 
-[Run #8](https://github.com/OpenAnimationLibrary/amsdk/actions/runs/33930116106)
+[Run #8](https://github.com/OpenAnimationLibrary/amsdk2027/actions/runs/33930116106)
 stopped on a Windows short-path/long-path comparison in the warning-policy test.
 The correction resolves both filenames before exact comparison; it does not
 widen the four-warning allowlist.
 
-[Run #9](https://github.com/OpenAnimationLibrary/amsdk/actions/runs/33930438940)
+[Run #9](https://github.com/OpenAnimationLibrary/amsdk2027/actions/runs/33930438940)
 compiled but rejected the unexpected `.dll` output after imported C++ properties
 reset an early TargetExt. The project now sets HXT extensions after
 Microsoft.Cpp.props, uses consistent output properties and explicitly selects
