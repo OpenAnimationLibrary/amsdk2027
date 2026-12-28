@@ -152,3 +152,7 @@ The checks exercise arithmetic only. Use these small scenes in Animation:Master 
 | Apply to a material, a group and two choreography instances | Check owner and group availability (`ShadeDll.h:48`), separate per-instance values and save/reload. [Texture's historical model notes](../classTexture__03.md) allow a null model in a material, despite the header comment (`Texture.h:34`). Guard both pointers. |
 | Change camera distance, animate the model, then revisit a frame | Check for pattern drift, aliasing and changes caused by evaluation order. Compare a single pass with multiple passes at the same frame. |
 | Render the glass pane over a checker card with highlights disabled and enabled | Compare holes, tint and edge opacity independently of specular highlights. Keep the original file field, observed property value and rendered alpha in separate columns in your test log. |
+
+---
+
+[Developer guide](index.md) · [Plug-ins](plugins.md) · [Modeling](modeling.md) · [File formats](formats.md) · [OT3D](../ot3d/index.md) · [Downloads](../downloads/index.md)

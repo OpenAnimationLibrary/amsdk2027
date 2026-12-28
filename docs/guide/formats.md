@@ -20,7 +20,7 @@ Record the original bytes, root, `ProductVersion`, optional `Release`, encoding 
 
 ## Run the read-only inspector
 
-From the repository root, use Python 3.11 or newer. Save the example in the next section as `Panel.mdl` in that directory. The inspector and its tests use the standard library.
+From the repository root, use Python 3.11 or newer. Save the example in the next section as `Panel.mdl` in that directory, or copy the supplied panel from [AM-SDK-Examples.zip](https://github.com/OpenAnimationLibrary/amsdk2027/raw/e0bbdf1accfa76647ed29bb06e6646c4bdea2ab9/docs/downloads/AM-SDK-Examples.zip). The inspector and its tests use the standard library.
 
 ```sh
 python -B -m unittest discover -s examples/sdk-guide -p "test_inspect.py" -v
@@ -128,7 +128,7 @@ In the [compact reader and target checks](https://github.com/OpenAnimationLibrar
 
 ### Separate SDK ticks, file time and scene frames
 
-The full 19.5 SDK’s `HashTime.h:25` defines **135,000 ticks per second**. The [public Time declaration](https://github.com/OpenAnimationLibrary/amsdk2027/blob/ee3dd9fb82bf80de8cdd75e00273e2eeab925e33/Include/HashTime.h#L24-L81) also distinguishes the integer-seconds constructor from the 64-bit ticks constructor. In SDK code, use the two-argument frame constructor with a verified positive frame rate.
+The full 19.5 SDK’s `HashTime.h:29` defines **135,000 ticks per second**. The [public Time declaration](https://github.com/OpenAnimationLibrary/amsdk2027/blob/ee3dd9fb82bf80de8cdd75e00273e2eeab925e33/Include/HashTime.h#L24-L81) also distinguishes the integer-seconds constructor from the 64-bit ticks constructor. In SDK code, use the two-argument frame constructor with a verified positive frame rate.
 
 | Expression or interval | Seconds | SDK ticks |
 |---|---:|---:|
@@ -192,3 +192,7 @@ Keep the original, the application’s own resave and the converter output separ
 3. **Reference integrity.** Compare resolved model-local IDs, attachment heads, patch winding, group membership, bone parents, links and instance counts. A matching row count can hide a changed target.
 4. **Animation and shading.** Sample the start, a midpoint, an exact key and the end. Compare local and world positions, orientation, timing, surface opacity and the same camera view. Include a shared junction, an asymmetric rig and a material with distinct branches.
 5. **Host acceptance.** Open the output in the intended A:M build, save a fresh copy, close and reopen it, and compare again. Record warnings and any lost nodes. Report separately which structural, numerical and visual checks passed.
+
+---
+
+[Developer guide](index.md) · [Plug-ins](plugins.md) · [Modeling](modeling.md) · [Shaders](shaders.md) · [OT3D](../ot3d/index.md) · [Downloads](../downloads/index.md)

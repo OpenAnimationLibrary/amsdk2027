@@ -116,3 +116,7 @@ Run [am_inspect](https://github.com/OpenAnimationLibrary/ot3d/blob/de044e76a3e62
 | FeatherFan.mdl | 68 | 29 | 11 | 792 |
 
 Both samples report warnings about experimental surface fidelity and explicit patch discovery. The 12 standalone tests passed in a local C++17 build. Interactive tool behavior, scene reopening and final image matching require separate checks in the target OT3D application.
+
+---
+
+[Developer guide](../guide/index.md) · [Plug-ins](../guide/plugins.md) · [Modeling](../guide/modeling.md) · [Shaders](../guide/shaders.md) · [File formats](../guide/formats.md) · [Downloads](../downloads/index.md)

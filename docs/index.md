@@ -8,7 +8,15 @@
 
 </div>
 
-# A:M SDK v12.0 Documentation
+# Animation:Master SDK
+
+**[Download A:M plug-ins](downloads/index.md)** · **[Developer guide](guide/index.md)** · **[Using A:M resources in OT3D](ot3d/index.md)**
+
+For A:M 19.5 development, start with [plug-ins and geometry exchange](guide/plugins.md), [modeling and animation](guide/modeling.md), [shaders and materials](guide/shaders.md) or [file formats](guide/formats.md).
+
+## A:M SDK v12.0 Documentation
+
+The archival notes below date from 2005. Check version-specific details, especially compiler settings, against the [current guide](guide/index.md).
 
 ### 1
 

@@ -135,3 +135,7 @@ Work on disposable copies. Record the host version, project frame rate, active m
 | A rig with a rotated parent and a two-bone blend | Key one child translation and one surface change | The raw model position remains unchanged. A world-space sample incorporates the parent transform only once. |
 | Two instances with the same Action | Offset the second placement, then save and reopen | Only the second instance starts later. The cache still contains the same original keys. |
 | A missing bone name | Open an Action, attempt the edit and reopen the editor | No key is created and the edit session closes cleanly. |
+
+---
+
+[Developer guide](index.md) · [Plug-ins](plugins.md) · [Shaders](shaders.md) · [File formats](formats.md) · [OT3D](../ot3d/index.md) · [Downloads](../downloads/index.md)
