@@ -14,6 +14,8 @@
 
 For A:M 19.5 development, start with [plug-ins and geometry exchange](guide/plugins.md), [modeling and animation](guide/modeling.md), [shaders and materials](guide/shaders.md) or [file formats](guide/formats.md).
 
+For Windows x64 command plug-ins, see the [build guide](plugin-development.md), [automation runbook](plugin-automation.md) and [validation record](plugin-build-validation.md).
+
 ## A:M SDK v12.0 Documentation
 
 The archival notes below date from 2005. Check version-specific details, especially compiler settings, against the [current guide](guide/index.md).
