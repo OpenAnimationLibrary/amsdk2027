@@ -1,4 +1,4 @@
-# AMGLBImport 0.1.10 native host acceptance — pending
+# AMGLBImport 0.1.11 native host acceptance — pending
 
 Record the exact HXT SHA-256 from the original receipt, A:M version, Release/Debug
 host type, OS, menu context and results. Keep `runtime_tested: false` in the
@@ -8,45 +8,45 @@ build-generated receipt; append independent host evidence in a reviewed update.
 
 The owner reported that 0.1.9 closed A:M after clicking **Import**, before
 any model appeared. The failing operation is unknown. Do not repeat the
-0.1.9 test. Use the 0.1.10 Release HXT in a fresh disposable project.
+0.1.9 test. Use the 0.1.11 Release HXT in a fresh disposable project.
 Stop at the first failure. Keep the last lines of the newest
-`%TEMP%\AMGLBImport-0.1.10-*.log` if present, the dialog settings and
+`%TEMP%\AMGLBImport-0.1.11-*.log` if present, the dialog settings and
 any error message. A stage marks the start of an operation, so the final
 line alone cannot prove the cause. Discard any incomplete test project.
 
-1. Choose `motorcycle_cm.glb` and select **Front_Tire_1**. Leave target at
-   0, omission and Mirror Z off, scale at 1 cm/unit. Clear **Open the model
-   view when finished**. Expect 1,152 patches, 2,304 spline CPs and one
-   material group. Confirm the model appears in Objects without a view.
-2. After successful completion open the tire manually. Check its original
-   position, shading and save/reopen. Try **Front_Fender_Stays_19** (288
-   patches), **Headlight_Shell_13** (892) and **Fuel_Tank_33** (3,834)
-   individually. Check the preview tracks the selection and that choosing
-   **All parts** restores the full count.
-3. Only after the smaller tests pass, try all parts in a fresh project with
-   auto-open off. Check the log for Complete and open the view manually.
-   Test automatic opening separately after a successful manual open.
+The owner subsequently reported that a tire loaded individually. That
+makes density worth testing. It does not identify the fault or establish
+a host CP limit. The earlier HXT hash and settings are unconfirmed.
+
+1. Choose `motorcycle_cm.glb`. Check 1 cm/unit, target **7000**, fitting
+   enabled, omission and Mirror Z off. Clear **Open the model view when
+   finished**. Select **Front_Tire_1**. Expect 270 patches and 540 smooth
+   CPs. After completion, open it manually and check the profile and tread.
+2. In another disposable project, use **All parts** and the same settings.
+   Expect 6,752 patches and 14,108 CP records (9,633 smooth), 1,954 splines
+   and 112 groups. Check ten colors and 56 parts. No seam groups or omitted
+   triangles are expected. The budget is shared, so the front tire now
+   uses 64 patches. Check the wheels, springs, tank, seat, handlebars,
+   exhaust, fender stays and cooling fins for distortion and missing caps.
+   Run Find Patches and check counts, smooth and peaked CPs, save/reopen,
+   render and Mirror Z. Test automatic opening after manual opening succeeds.
+3. Check an open straight tube with 32 evenly spaced samples per ring,
+   axis-aligned and no caps. At 7,000 with fitting on and omission off,
+   expect four side patches and two four-CP smooth rim splines. The four
+   lengthwise splines should stay straight. Verify neither opening fills
+   when A:M discovers patches. Inspect a bent and a capped example too.
+4. Enter target 0 and update the motorcycle preview. Fitting must switch
+   off. Expect 48,370 patches and 105,552 spline CPs. Click Import only to
+   check the high-density warning. Choose **No** (default). Confirm no model
+   was created. Do not run a full-density host import for this check.
 
 ### Motorcycle and scale check
 
-Use a disposable project and the original `motorcycle_cm.glb` supplied separately.
-The following are portable converter results to check in A:M.
-
-1. Leave Target patches at 0 and **Leave unpaired triangles empty** off.
-   Confirm the editable scale starts at 1 cm/unit and dimensions are about
-   82 × 125 × 209.9 cm (X, Y, Z). Change scale to 2 and back. Check that
-   dimensions follow immediately and the counts stay fixed. A copy without
-   the `_cm` suffix should start at 100 and accept a manual override of 1.
-   Check blank, zero and excessive scales disable Import. Cancel without edits.
-2. Import at 1 cm/unit. Expect 46,804 source triangles, 56 named parts,
-   48,370 four-sided patches, 52,776 mesh vertices and 105,552 spline CP
-   records on 7,487 splines (2,979 closed). Check 56 material groups using ten colors and neutral seam groups
-   for 21 parts. Check both wheels, brake discs, steering, tank and seat.
-3. Inspect both fender stays in wireframe. On a copy, move one bar's cap
-   center and check that the adjoining bar stays put. Undo the test edit.
-   Inspect the 4,304 unwelded seam edges separately. Check shaded surfaces,
-   Find Patches, save/reopen, render, repeat with Mirror Z and check that no
-   unexpected patches or color changes appear. Record any slow operations.
+Use the original motorcycle with default fitting. Expect dimensions of
+about 82 × 125 × 209.9 cm. Change scale to 2 and back. Dimensions should
+follow immediately and counts should stay fixed. A copy without the `_cm`
+suffix should start at 100 and accept a manual override of 1. Check blank,
+zero and excessive scales disable Import. Cancel without edits.
 
 ### Sparse attribute check
 
@@ -57,7 +57,7 @@ counts. Inspect shared edges for unintended splits, then save and reopen.
 
 ### Routing regression
 
-- Confirm the popup/dialog version is **0.1.10**, then reimport the unchanged
+- Confirm the popup/dialog version is **0.1.11**, then reimport the unchanged
   `Low_Poly_Quad_Sunglasses.glb` at target 0. Test omission both off and on.
   Expected: 406 patches, 424 mesh vertices / 848 spline CP records, 11 part
   selection groups and 25 colored material groups. Both brass hinge backs must
@@ -75,7 +75,7 @@ counts. Inspect shared edges for unintended splits, then save and reopen.
 
 New option checks, in addition to the default-behavior checks below:
 
-- Verify the dialog title is 0.1.10. Target `0` and omission off preserve 0.1.5
+- Verify the dialog title is 0.1.11. Target `0` and omission off preserve 0.1.5
   conversion counts. Changing either option disables Import until Update preview.
   Enter/Import must never use stale results. Reject invalid/out-of-range targets.
 - Set a lower patch budget on a dense curved mesh. Review target versus actual,
@@ -104,7 +104,7 @@ New option checks, in addition to the default-behavior checks below:
 4. `square.glb`: one four-sided patch. `triangle.glb`: three quads.
    `mixed_region.glb`: seven quads, no cracks. `cube.glb`: six patches, correct
    inside/outside normals and no internal accidental patches. Inspect both shaded
-   and wireframe views. CPs should be peaked; move a shared CP to verify connectivity.
+   and wireframe views. At target 0, check peaked CPs and move a shared CP to verify connectivity.
 5. Color regression: `two_color_parts.glb` must show one red square and one blue
    square. Both part selection groups must show Surface as Not Set. The separate material
    groups must show their red/blue surface colors. Check specular size **80%**,

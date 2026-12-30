@@ -1,8 +1,53 @@
-# AMGLBImport 0.1.10 — Animation:Master GLB importer
+# AMGLBImport 0.1.11 — Animation:Master GLB importer
 
 Developed for Rodney Baker / OpenAnimationLibrary with OpenAI Codex assistance.
 Windows x64, A:M 19.5 SDK, native C++ command HXT. This is an updated host-test
 candidate: successful CI builds do not certify behavior inside A:M.
+
+## Low-density splines in 0.1.11
+
+For models with more than 10,000 source triangles the dialog starts at
+**7,000 target patches** with **Fit smooth splines to pipes and rings** on.
+Smaller models start at 0. Turn fitting on for a small pipe to suggest
+7,000 automatically. The budget applies to the current selection. A part
+imported by itself can receive more detail than in the whole model.
+
+- Enable fitting to simplify supported surfaces even if they are already
+  below the target. Smooth CPs follow curves. Sharp changes and cap joins
+  can stay peaked independently at the same attachment. The shape is an
+  approximation and can bulge or lose detail. Inspect silhouettes and bends.
+- Uncheck fitting to use ordinary triangle reduction with a nonzero target.
+  Enter **0** and update the preview for the original full-density peaked
+  conversion. This also clears the fitting checkbox.
+- Check actual patch and spline CP counts. The target is approximate.
+  Above 10,000 patches or 24,000 spline CPs, a warning defaults to **No**
+  before creating a model. These are caution thresholds chosen for testing.
+  A:M can still fail at other counts.
+
+The fitter checks connectivity, winding, materials, complete rings and
+compatible caps before replacing a strip. It measures chord deviation along
+all parallel curves to retain changes of direction and diameter, and keeps
+each shell's axis extrema. It can follow reordered triangles on a single
+open tube. A regularly sampled open circular pipe with quarter turns aligned
+to its extrema can use just four smooth CPs around each end and four side
+patches. Omission mode keeps wider openings. Matching cap strips retain
+extra CPs so every cap patch can span multiple splines. Arbitrary triangulation,
+branches or incompatible material changes can send a whole part through
+ordinary conversion. Check the reported fitted counts. Fitting does not
+transfer UV seams, custom shading normals or fitted bias magnitudes.
+
+The original motorcycle at 1 cm/unit, all parts and omission off gives
+the following portable results.
+
+| Conversion | Patches | Spline CPs | Unwelded seam edges |
+| --- | ---: | ---: | ---: |
+| Full density | 48,370 | 105,552 | 4,304 |
+| Fit, target 7,000 | 6,752 | 14,108 | 0 |
+
+All 56 parts, 166 shells and ten colors remain. In the whole model, the front
+tire uses 64 patches. Tested alone at the same target it uses 270. The owner
+reported that an individual tire loaded after the earlier crash. The effect
+of total density on the host failure is still unconfirmed.
 
 ## Isolating native imports in 0.1.10
 
@@ -21,7 +66,7 @@ For the first motorcycle test, use just `Front_Tire_1` with the view off.
 See [the host checklist](HOST-TEST-GLB.md) before testing the full model.
 
 After file selection the importer tries to write a local diagnostic trace
-to `%TEMP%\AMGLBImport-0.1.10-<process>-<tick>.log`. Each line records
+to `%TEMP%\AMGLBImport-0.1.11-<process>-<tick>.log`. Each line records
 elapsed system ticks in milliseconds, the operation and two numeric values
 such as a part number and a count. The trace contains no paths, part names,
 geometry or pointer values. Nothing is uploaded. It can be deleted after
@@ -88,8 +133,7 @@ regression driver independently checks boundary spline ownership for every quad,
 including the original sword, isolated boxes and rotated/shuffled box arrays.
 A native mismatch now states expected/actual counts, missing/unexpected counts,
 and the first part with a missing patch; it explicitly explains why colors were
-not assigned. Host acceptance of the new binary remains pending. Peaked control
-points remain the default; the owner's manual Smooth edit is separate feedback.
+not assigned. Host acceptance of the new binary remains pending. Full-density imports keep peaked control points.
 
 ## Options added in 0.1.6
 
@@ -104,7 +148,7 @@ points remain the default; the owner's manual Smooth edit is separate feedback.
   parts and seam counts. Import is disabled while the preview is stale or empty.
   A preview error leaves the options available for adjustment; no model exists yet.
 
-Density reduction preserves named parts, material regions, sharp geometric
+With fitting disabled, density reduction preserves named parts, material regions, sharp geometric
 edges, boundary corners and extrema. Intermediate points on straight boundary
 runs may be removed. It uses up to six candidate reductions and retains the best
 valid final quad count, so reducing source triangles cannot silently increase
@@ -213,12 +257,12 @@ test project without saving. Automatic rollback and one-step Undo are not promis
   between independent solids. It rejects distinct vertices that collapse within
   the same connected surface.
 - Route each mesh edge once. Four-edge junctions use two through-splines;
-  three-edge junctions use one through-spline and one ending spline. CPs remain
-  peaked. Every attachment has at most two spline CP records, including seam sides.
+  three-edge junctions use one through-spline and one ending spline. Unfitted
+  paths stay peaked. Every attachment has at most two spline CP records, including seam sides.
 - Verify native positions, edges, junction counts and each patch's four distinct
   CP heads. Reject missing, duplicate, triangular, five-point or unintended
   patches. Align normals to source winding and Mirror Z. Native failure can still
-  leave an incomplete new model for inspection/removal.
+  leave an incomplete model. Discard the test project without saving.
 
 Four-sided faces alone do not establish good deformation or ideal spline flow.
 This version provides usable fallback surfaces under the attachment limit; it

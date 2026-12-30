@@ -19,6 +19,7 @@ struct ImportOptions {
     size_t targetPatches = 0; // Zero preserves full density; otherwise a best-effort budget.
     bool omitUnpaired = false;
     size_t partNumber = 0; // 0 for the whole scene, otherwise a 1-based source part.
+    bool fitSplines = false; // Nonzero target only. Preserve the legacy path at zero.
 };
 struct Vec3 {
     double x = 0, y = 0, z = 0;
@@ -51,10 +52,14 @@ struct Part {
     // Empty for welded parts. Otherwise maps intentional seam copies to the
     // original vertex in this part; unrelated coincident points stay invalid.
     std::vector<uint32_t> seamSource;
+    // Directed by the two neighboring vertices, independent of spline reversal.
+    // A rim and a longitudinal rail can have different tangents at the same CP.
+    std::vector<std::array<uint32_t,3>> smoothTurns;
 };
 struct SplinePath {
     std::vector<uint32_t> vertex;
     bool closed = false;
+    std::vector<bool> smooth; // Empty means all peaked.
 };
 struct SplinePlan {
     std::vector<SplinePath> paths;
@@ -75,6 +80,7 @@ struct Plan {
     size_t seamedParts = 0, seamEdges = 0, seamCopies = 0;
     size_t reducedTriangles = 0, omittedTriangles = 0, omittedParts = 0, densityAttempts = 0;
     size_t targetPatches = 0;
+    size_t fittedShells = 0, fittedQuads = 0;
     Vec3 minimum{}, maximum{};
 };
 // Parsing and conversion never call the A:M SDK or open external GLB resources.

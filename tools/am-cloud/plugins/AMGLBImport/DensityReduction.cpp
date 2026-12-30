@@ -1,5 +1,6 @@
 // Target-budget preparation; meshoptimizer supplies the edge-collapse solver.
 #include "ImportCore.h"
+#include "SplineFit.h"
 #include "third_party/meshoptimizer/meshoptimizer.h"
 #include <algorithm>
 #include <cmath>
@@ -86,6 +87,71 @@ void ReducePart(Part& p,double ratio){
     p.faces=std::move(faces);
 }
 size_t Triangles(const Plan& p){size_t n=0;for(const auto& part:p.parts)n+=part.faces.size();return n;}
+
+// Process unsupported named parts together with the normal converter. A
+// partially recognized part never contributes a truncated shell to the plan.
+bool FitPlan(const Plan& source,const ImportOptions& options,Plan& result){
+    Plan fallback;fallback.materials=source.materials;
+    std::vector<size_t> eligible;
+    Plan best;size_t work=8000000,attempts=0;
+    for(double tolerance:{.025,.045,.07,.10,.14}){
+        Plan candidate;candidate.materials=source.materials;
+        const bool first=attempts++==0;
+        const auto count=first?source.parts.size():eligible.size();
+        for(size_t i=0;i<count;++i){
+            const auto index=first?i:eligible[i];const auto& part=source.parts[index];
+            Part fitted;size_t shells=0;
+            try{
+                shells=fit::FitPart(part,fitted,tolerance,work,options.omitUnpaired);
+                if(shells){
+                    Plan check;check.parts.push_back(fitted);check.materials=source.materials;
+                    ValidatePlan(check);
+                }
+            }catch(const Error&){shells=0;}
+            if(!shells){
+                if(first){
+                    fallback.parts.push_back(part);fallback.inputTriangles+=part.faces.size();
+                    continue;
+                }
+                // Never lose an already fitted part on a coarser trial.
+                fitted=best.parts[i];
+            }else if(first)eligible.push_back(index);
+            candidate.fittedShells+=shells;
+            candidate.fittedQuads+=fitted.faces.size();
+            candidate.parts.push_back(std::move(fitted));
+        }
+        if(eligible.empty())return false;
+        if(!first)candidate.fittedShells=best.fittedShells;
+        if(first||candidate.fittedQuads<best.fittedQuads)best=std::move(candidate);
+        const auto room=static_cast<double>(options.targetPatches)*
+            (1.-static_cast<double>(fallback.inputTriangles)/static_cast<double>(Triangles(source)));
+        if(static_cast<double>(best.fittedQuads)<=room||!work)break;
+    }
+    const auto fittedTriangles=Triangles(source)-fallback.inputTriangles;
+    best.inputTriangles=source.inputTriangles;best.targetPatches=options.targetPatches;
+    best.notes=source.notes;best.densityAttempts=attempts;
+    best.reducedTriangles=fittedTriangles-2*best.fittedQuads;
+    if(!fallback.parts.empty()){
+        const auto budget=options.targetPatches>best.fittedQuads?options.targetPatches-best.fittedQuads:1;
+        auto other=BuildImportPlan(fallback,{budget,options.omitUnpaired,0,false});
+        best.reducedTriangles+=other.reducedTriangles;best.omittedTriangles=other.omittedTriangles;
+        best.omittedParts=other.omittedParts;best.densityAttempts+=other.densityAttempts;
+        best.pairedQuads=other.pairedQuads;best.curvedPairs=other.curvedPairs;
+        best.subdividedComponents=other.subdividedComponents;
+        best.notes.push_back("Parts without complete ring strips use the standard converter.");
+        std::vector<Part> ordered;size_t a=0,b=0;
+        for(size_t i=0;i<source.parts.size();++i){
+            if(a<eligible.size()&&eligible[a]==i){ordered.push_back(std::move(best.parts[a++]));}
+            else if(b<other.parts.size()&&other.parts[b].name==source.parts[i].name)
+                ordered.push_back(std::move(other.parts[b++]));
+        }
+        if(b!=other.parts.size())throw Error("Part order changed during spline fitting.");
+        best.parts=std::move(ordered);
+    }
+    ValidatePlan(best);
+    if(best.outputQuads>options.targetPatches)best.notes.push_back("Target exceeded to preserve complete sections and corners. Review the actual counts.");
+    result=std::move(best);return true;
+}
 }
 Plan BuildImportPlan(const Plan& source,const ImportOptions& options){
     if(options.partNumber){
@@ -97,10 +163,14 @@ Plan BuildImportPlan(const Plan& source,const ImportOptions& options){
         selected.inputTriangles=selected.parts.front().faces.size();
         selected.materials=source.materials;
         selected.notes=source.notes;
-        return BuildImportPlan(selected,{options.targetPatches,options.omitUnpaired,0});
+        return BuildImportPlan(selected,{options.targetPatches,options.omitUnpaired,0,options.fitSplines});
     }
     if(options.targetPatches>MaxOutputQuads)throw Error("Target patches must be 0 to 100,000.");
     ValidateSource(source);
+    if(options.fitSplines&&options.targetPatches){
+        Plan fitted;
+        if(FitPlan(source,options,fitted))return fitted;
+    }
     Plan best=source;bool haveBest=false;std::string limit;
     try{ConvertToQuads(best,options.omitUnpaired);haveBest=true;}
     catch(const LimitError& e){if(!options.targetPatches)throw;limit=e.what();}

@@ -11,20 +11,24 @@
 #include <algorithm>
 int main(int argc,char** argv){
     try{
-        if(argc<2||argc>5)throw amglb::Error("Expected GLB, optional target, omit/keep and part number.");
+        if(argc<2||argc>6)throw amglb::Error("Expected GLB, optional target, omit/keep, part number and fit.");
         amglb::ImportOptions options;
         if(argc>=3){size_t used=0;options.targetPatches=std::stoull(argv[2],&used);if(argv[2][used])throw amglb::Error("Invalid target.");}
         if(argc>=4){
             if(std::string(argv[3])=="omit")options.omitUnpaired=true;
             else if(std::string(argv[3])!="keep")throw amglb::Error("Invalid omission option.");
         }
-        if(argc==5)options.partNumber=std::stoull(argv[4]);
+        if(argc>=5)options.partNumber=std::stoull(argv[4]);
+        if(argc==6){
+            if(std::string(argv[5])!="fit")throw amglb::Error("Invalid fitting option.");
+            options.fitSplines=true;
+        }
         std::ifstream input(argv[1],std::ios::binary);
         if(!input)throw amglb::Error("Cannot read fixture.");
         std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)),{});
         const auto source=amglb::ReadGLB(bytes);auto plan=amglb::BuildImportPlan(source,options);
         const double scale=amglb::SuggestedScale(std::filesystem::path(argv[1]).stem().string());
-        size_t nativeContacts=0,controlPoints=0;
+        size_t nativeContacts=0,controlPoints=0,smooth=0;
         size_t boundary=0,geometricBoundary=0,threeWay=0,highValence=0,splineCount=0,closed=0,materialGroups=0,seams=0,copies=0,components=0,largest=0;double area=0;
         std::map<uint32_t,size_t> materials;
         std::map<uint32_t,double> materialAreas;
@@ -106,6 +110,8 @@ int main(int argc,char** argv){
             for(size_t pathIndex=0;pathIndex<routing.paths.size();++pathIndex){const auto& path=routing.paths[pathIndex];
                 if(path.closed)++closed;
                 controlPoints+=path.vertex.size();
+                if(!path.smooth.empty()&&path.smooth.size()!=path.vertex.size())throw amglb::Error("Invalid turn mask.");
+                smooth+=static_cast<size_t>(std::count(path.smooth.begin(),path.smooth.end(),true));
                 std::set<uint32_t> seenOnPath;
                 for(auto v:path.vertex){
                     if(!seenOnPath.insert(v).second)throw amglb::Error("Same-spline attachment in "+part.name);
@@ -132,6 +138,7 @@ int main(int argc,char** argv){
             throw amglb::Error("Fallback seam reporting does not match actual topology.");
         std::cout<<std::setprecision(12)<<"{\"triangles\":"<<plan.inputTriangles<<",\"quads\":"<<plan.outputQuads
             <<",\"cm_per_unit\":"<<scale<<",\"native_contacts\":"<<nativeContacts<<",\"control_points\":"<<controlPoints
+            <<",\"smooth\":"<<smooth<<",\"fitted_shells\":"<<plan.fittedShells<<",\"fitted_quads\":"<<plan.fittedQuads
             <<",\"curved_pairs\":"<<plan.curvedPairs<<",\"paired\":"<<plan.pairedQuads<<",\"subdivided\":"<<plan.subdividedComponents
             <<",\"target\":"<<plan.targetPatches<<",\"reduced_triangles\":"<<plan.reducedTriangles<<",\"omitted_triangles\":"<<plan.omittedTriangles<<",\"omitted_parts\":"<<plan.omittedParts<<",\"density_attempts\":"<<plan.densityAttempts
             <<",\"density_target_met\":"<<(!plan.targetPatches||plan.outputQuads<=plan.targetPatches?"true":"false")

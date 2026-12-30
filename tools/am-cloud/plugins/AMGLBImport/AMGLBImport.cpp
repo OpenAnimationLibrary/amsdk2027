@@ -1,4 +1,4 @@
-// AMGLBImport 0.1.10. Developed for Rodney Baker with OpenAI Codex assistance.
+// AMGLBImport 0.1.11. Developed for Rodney Baker with OpenAI Codex assistance.
 #include "StdAfx.h"
 #include "ImportCore.h"
 #include "MaterialSurface.h"
@@ -29,7 +29,7 @@ public:
         wchar_t temp[MAX_PATH]={},path[MAX_PATH]={};
         const auto n=GetTempPathW(_countof(temp),temp);
         if(!n||n>=_countof(temp))return;
-        if(_snwprintf_s(path,_countof(path),_TRUNCATE,L"%lsAMGLBImport-0.1.10-%lu-%llu.log",
+        if(_snwprintf_s(path,_countof(path),_TRUNCATE,L"%lsAMGLBImport-0.1.11-%lu-%llu.log",
             temp,GetCurrentProcessId(),GetTickCount64())<0)return;
         file=CreateFileW(path,GENERIC_WRITE,FILE_SHARE_READ,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
     }
@@ -61,14 +61,17 @@ public:
     amglb::Plan plan;
     double scale;
     bool mirror=false,openView=true;
-    size_t partNumber=0;
+    size_t partNumber=0,controlPoints=0;
     ImportDialog(const amglb::Plan& p,double suggestedScale)
         :CDialog(IDD_IMPORT,CWnd::FromHandle(GetMainApplicationWnd())),source(p),scale(suggestedScale){}
 protected:
     BOOL OnInitDialog() override {
         CDialog::OnInitDialog();
         CString initial;initial.Format("%.0f",scale);
-        SetDlgItemText(IDC_SCALE,initial);SetDlgItemText(IDC_TARGET,"0");
+        SetDlgItemText(IDC_SCALE,initial);
+        const bool dense=source.inputTriangles>10000;
+        SetDlgItemText(IDC_TARGET,dense?"7000":"0");
+        CheckDlgButton(IDC_FIT_SPLINES,dense?BST_CHECKED:BST_UNCHECKED);
         if(scale==1)SetDlgItemText(IDC_UNIT_HINT,"The _cm filename suffix suggests 1 cm per unit. Adjust the scale if needed.");
         SendDlgItemMessage(IDC_SCALE,EM_SETLIMITTEXT,32);
         SendDlgItemMessage(IDC_TARGET,EM_SETLIMITTEXT,6);
@@ -88,6 +91,11 @@ protected:
         if(initialized&&id==IDC_PREVIEW&&notification==BN_CLICKED){UpdatePreview();return TRUE;}
         if(initialized&&id==IDC_PART&&notification==CBN_SELCHANGE){UpdatePreview();return TRUE;}
         if(initialized&&id==IDC_SCALE&&notification==EN_CHANGE){UpdateScale();return TRUE;}
+        if(initialized&&id==IDC_FIT_SPLINES&&notification==BN_CLICKED){
+            CString target;GetDlgItemText(IDC_TARGET,target);
+            if(target=="0"&&IsDlgButtonChecked(IDC_FIT_SPLINES)==BST_CHECKED)SetDlgItemText(IDC_TARGET,"7000");
+            UpdatePreview();return TRUE;
+        }
         if(initialized&&((id==IDC_TARGET&&notification==EN_CHANGE)||(id==IDC_OMIT&&notification==BN_CLICKED))){
             dirty=true;UpdateScale();
             SetDlgItemText(IDC_SUMMARY,"Options changed. Click Update preview to calculate the new patch count and omitted regions.");
@@ -126,22 +134,34 @@ protected:
             SetDlgItemText(IDC_SUMMARY,"Enter a target patch count from 0 to 100000. Zero preserves full density.");return;
         }
         options.omitUnpaired=IsDlgButtonChecked(IDC_OMIT)==BST_CHECKED;
+        if(!options.targetPatches)CheckDlgButton(IDC_FIT_SPLINES,BST_UNCHECKED);
+        options.fitSplines=IsDlgButtonChecked(IDC_FIT_SPLINES)==BST_CHECKED;
         const auto selection=SendDlgItemMessage(IDC_PART,CB_GETCURSEL);
         if(selection<0||static_cast<size_t>(selection)>source.parts.size()){
             SetDlgItemText(IDC_SUMMARY,"Choose a part to import.");return;
         }
         options.partNumber=partNumber=static_cast<size_t>(selection);
-        try{CWaitCursor busy;plan=amglb::BuildImportPlan(source,options);}
+        size_t smooth=0;controlPoints=0;
+        try{
+            CWaitCursor busy;plan=amglb::BuildImportPlan(source,options);
+            for(const auto& part:plan.parts){
+                const auto routing=amglb::RouteSplines(part);
+                for(const auto& path:routing.paths){
+                    controlPoints+=path.vertex.size();
+                    smooth+=static_cast<size_t>(std::count(path.smooth.begin(),path.smooth.end(),true));
+                }
+            }
+        }
         catch(const std::exception& e){SetDlgItemText(IDC_SUMMARY,(std::string("Preview unavailable: ")+e.what()+"\r\n\r\nAdjust the options and update the preview.").c_str());return;}
         std::ostringstream s;s.imbue(std::locale::classic());
         if(partNumber)s<<"Only "<<source.parts[partNumber-1].name<<" at its original world position.\r\n";
         s<<plan.parts.size()<<" of "<<(partNumber?1:source.parts.size())<<" selected parts retained; "<<plan.inputTriangles<<" source triangles\r\n";
-        if(options.targetPatches)s<<"Target: "<<options.targetPatches<<" patches; actual: "<<plan.outputQuads<<". "<<plan.reducedTriangles<<" source triangles reduced.\r\n";
+        s<<plan.outputQuads<<" patches, "<<controlPoints<<" spline CPs ("<<smooth<<" smooth), "<<plan.vertices<<" mesh vertices\r\n";
+        if(options.targetPatches)s<<"Target: "<<options.targetPatches<<(plan.outputQuads>options.targetPatches?" exceeded. ":" met. ")<<plan.reducedTriangles<<" source triangles reduced.\r\n";
+        if(options.fitSplines)s<<plan.fittedShells<<" ring surfaces fitted to "<<plan.fittedQuads<<" patches. Smooth curves approximate the source.\r\n";
         if(options.omitUnpaired)s<<"Omitted "<<plan.omittedTriangles<<" unpaired triangles and "<<plan.omittedParts<<" empty parts. Omitted surfaces remain holes.\r\n";
-        s
-         <<plan.pairedQuads<<" triangle pairs reconstructed ("<<plan.curvedPairs<<" curved); "<<plan.subdividedComponents<<" regions subdivided\r\n"
-         <<plan.outputQuads<<" four-sided faces; "<<plan.vertices<<" mesh vertices\r\n\r\n"
-         <<"Creates a new editable model with peaked control points and basic colors.\r\n";
+        if(plan.fittedQuads!=plan.outputQuads)s<<plan.pairedQuads<<" triangle pairs reconstructed ("<<plan.curvedPairs<<" curved); "<<plan.subdividedComponents<<" regions subdivided\r\n";
+        s<<"Creates a new editable model with basic colors.\r\n";
         s<<"\r\nFour-sided patches only. Each CP attachment uses at most two splines. Part selection groups have no surface overrides.\r\n";
         if(plan.seamCopies)s<<"\r\nTopology fallback/cutouts: "<<plan.seamEdges<<" unwelded seam edges in "<<plan.seamedParts
             <<" parts ("<<plan.seamCopies<<" separate vertex copies). Surfaces meet in place, but seam sides move separately when edited. See each part's Seam points selection group.\r\n";
@@ -152,6 +172,12 @@ protected:
     void OnOK() override {
         if(dirty||static_cast<size_t>(SendDlgItemMessage(IDC_PART,CB_GETCURSEL))!=partNumber){UpdatePreview();return;}
         if(!UpdateScale())return;
+        // A caution threshold for this test build, not a known host limit.
+        if(plan.outputQuads>10000||controlPoints>24000){
+            CString warning;
+            warning.Format("This import will create %zu patches and %zu spline control points. Dense models may cause A:M to stop responding or close.\n\nChoose No to lower the target or select one part. Import anyway?",plan.outputQuads,controlPoints);
+            if(AfxMessageBox(warning,MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return;
+        }
         openView=IsDlgButtonChecked(IDC_OPEN_VIEW)==BST_CHECKED;
         mirror=IsDlgButtonChecked(IDC_MIRROR)==BST_CHECKED;CDialog::OnOK();
     }
@@ -240,10 +266,14 @@ void CreatePart(HModelCache* model,const amglb::Part& part,const PreparedPart& p
         auto* spline=model->StartSpline(&first,&second);if(!spline)throw amglb::Error("A:M could not create a spline.");
         auto* one=spline->GetHeadCP();auto* two=one?one->GetNext():nullptr;
         if(!one||!two)throw amglb::Error("A:M returned an incomplete spline.");
-        one->SetPeaked();two->SetPeaked();occurrences.emplace_back(path.vertex[0],one);occurrences.emplace_back(path.vertex[1],two);
+        const auto setTurn=[&](HCP* cp,size_t k){
+            if(!path.smooth.empty()&&path.smooth.at(k))cp->SetSmooth();
+            else cp->SetPeaked();
+        };
+        setTurn(one,0);setTurn(two,1);occurrences.emplace_back(path.vertex[0],one);occurrences.emplace_back(path.vertex[1],two);
         for(size_t k=2;k<path.vertex.size();++k){auto* cp=spline->CreateCPAtTail(prepared.vertices[path.vertex[k]]);
             if(!cp)throw amglb::Error("A:M could not create a control point.");
-            cp->SetPeaked();occurrences.emplace_back(path.vertex[k],cp);
+            setTurn(cp,k);occurrences.emplace_back(path.vertex[k],cp);
         }
         if(path.closed){spline->MakeLooped(TRUE);expected.closed.insert(spline);}
     }
@@ -455,6 +485,7 @@ extern "C" __declspec(dllexport) BOOL HxtOnCommand(HTreeObject* object,uint32_t 
         if(result!=IDOK)throw amglb::Error("Cannot open the import preview.");
         const auto& plan=dialog.plan;
         trace.mark("Accepted",dialog.partNumber,plan.outputQuads);
+        trace.mark("Density",dialog.controlPoints,plan.fittedShells);
         CWaitCursor busy;NativePlan expected;std::vector<PreparedPart> prepared;
         for(const auto& part:plan.parts){
             trace.mark("Prepare",prepared.size()+1,part.faces.size());
@@ -483,6 +514,6 @@ extern "C" __declspec(dllexport) BOOL HxtOnCommand(HTreeObject* object,uint32_t 
     catch(const std::exception& e){failure=e.what();}catch(...){failure="Unexpected import error.";}
     // Never re-enter the SDK on an incomplete or potentially invalid model.
     if(created)failure+="\n\nAn incomplete model may remain in the project. Discard the test project without saving.";
-    failure="GLB Import 0.1.10\n\n"+failure;
+    failure="GLB Import 0.1.11\n\n"+failure;
     AfxMessageBox(failure.c_str(),MB_OK|MB_ICONERROR);return FALSE;
 }

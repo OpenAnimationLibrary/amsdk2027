@@ -24,6 +24,9 @@ SplinePlan RouteConnected(const Part& part) {
         }
     }
     std::vector<std::map<uint32_t,uint32_t>> through(neighbors.size());
+    std::vector<std::set<Edge>> smooth(neighbors.size());
+    for(const auto& turn:part.smoothTurns)
+        smooth.at(turn[1]).insert(edge(turn[0],turn[2]));
     for(uint32_t v=0;v<neighbors.size();++v) {
         const auto& ns=neighbors[v];
         if(ns.empty())throw Error("Spline plan contains an unused vertex.");
@@ -33,13 +36,14 @@ SplinePlan RouteConnected(const Part& part) {
         // continue the straightest pair; on a regular four-way junction the
         // non-adjacent face edges must continue through each other.
         if(ns.size()<3)continue;
-        struct Pair { bool adjacent;double bend;uint32_t a,b; };
+        struct Pair { bool adjacent,unmarked;double bend;uint32_t a,b; };
         std::vector<Pair> pairs;
         for(auto a:ns)for(auto b:ns)if(a<b)
             pairs.push_back({adjacent[v].count(edge(a,b))!=0,
+                smooth[v].count(edge(a,b))==0,
                 Dot(Unit(part.vertices[a]-part.vertices[v]),Unit(part.vertices[b]-part.vertices[v])),a,b});
         std::sort(pairs.begin(),pairs.end(),[](const Pair& a,const Pair& b){
-            return std::tie(a.adjacent,a.bend,a.a,a.b)<std::tie(b.adjacent,b.bend,b.a,b.b);
+            return std::tie(a.adjacent,a.unmarked,a.bend,a.a,a.b)<std::tie(b.adjacent,b.unmarked,b.bend,b.a,b.b);
         });
         std::set<uint32_t> paired;
         for(const auto& p:pairs)if(!paired.count(p.a)&&!paired.count(p.b)) {
@@ -142,6 +146,11 @@ SplinePlan RouteConnected(const Part& part) {
         }
         if(!repaired)throw Error("Cannot route every quad across at least two splines in part '"+part.name+"'.");
     }
+    if(!part.smoothTurns.empty())for(auto& path:result.paths){
+        const auto n=path.vertex.size();path.smooth.resize(n);
+        for(size_t k=0;k<n;++k)if(path.closed||(k>0&&k+1<n))
+            path.smooth[k]=smooth[path.vertex[k]].count(edge(path.vertex[(k+n-1)%n],path.vertex[(k+1)%n]))!=0;
+    }
     return result;
 }
 }
@@ -165,6 +174,10 @@ SplinePlan RouteSplines(const Part& part) {
         local[i]=static_cast<uint32_t>(c.global.size());c.global.push_back(i);c.part.vertices.push_back(part.vertices[i]);
     }
     for(auto f:part.faces){const auto component=root(f.vertex[0]);for(auto& v:f.vertex)v=local[v];components.at(component).part.faces.push_back(f);}
+    for(auto turn:part.smoothTurns){
+        const auto component=root(turn[1]);for(auto& v:turn)v=local.at(v);
+        components.at(component).part.smoothTurns.push_back(turn);
+    }
     SplinePlan result;result.occurrences.resize(part.vertices.size());
     for(auto& entry:components){auto& c=entry.second;c.part.name=part.name;auto routed=RouteConnected(c.part);
         result.edges+=routed.edges;

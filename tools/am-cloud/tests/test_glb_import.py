@@ -146,6 +146,29 @@ def colored_mesh(points,triangles,materials):
     return data,binary
 
 
+def pipe_fixture(rows, sides=32, caps=False, reverse=False):
+    points, indices = [], []
+    for z, radius, x in rows:
+        for j in range(sides):
+            a=2*math.pi*j/sides
+            points.append((x+radius*math.cos(a), radius*math.sin(a), z))
+    def quad(a,b,c,d):
+        if reverse:b,d=d,b
+        indices.extend((a,b,c,a,c,d))
+    for i in range(len(rows)-1):
+        for j in range(sides):
+            a=i*sides+j
+            b=i*sides+(j+1)%sides
+            quad(a,b,b+sides,a+sides)
+    if caps:
+        t=(len(rows)-1)*sides
+        for j in range(sides//2-1):
+            k=sides-1-j
+            quad(j,k,k-1,j+1)
+            quad(t+k,t+j,t+j+1,t+k-1)
+    return fixture(points,indices)
+
+
 class GLBImportTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -174,12 +197,13 @@ class GLBImportTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.temporary.cleanup()
 
-    def run_file(self, data=None, binary=None, raw=None, valid=True, target=0, omit=False, name='fixture.glb', part=0):
+    def run_file(self, data=None, binary=None, raw=None, valid=True, target=0, omit=False, name='fixture.glb', part=0, fit=False):
         path = self.work / name
         path.write_bytes(raw if raw is not None else encode(data, binary))
         args=[str(self.executable), str(path), str(target)]
-        if omit or part:args.append('omit' if omit else 'keep')
-        if part:args.append(str(part))
+        if omit or part or fit:args.append('omit' if omit else 'keep')
+        if part or fit:args.append(str(part))
+        if fit:args.append('fit')
         result = subprocess.run(args, cwd=self.work, env=self.env, capture_output=True, text=True, timeout=30 if target else 10)
         self.assertIn(result.returncode, (0, 1), result.stderr)
         self.assertNotIn('Sanitizer', result.stderr)
@@ -672,6 +696,79 @@ class GLBImportTests(unittest.TestCase):
         self.assertAlmostEqual(p['area'],5.5)
         self.assertEqual(len(p['materials']),3)
         self.assertGreater(p['seam_copies'],0)
+
+    def test_smooth_open_pipe_has_four_side_patches_and_two_smooth_rims(self):
+        for reverse in (False,True):
+            data,binary=pipe_fixture([(i,1,0) for i in range(21)],reverse=reverse)
+            p=self.run_file(data,binary,target=7000,fit=True)
+            self.assertEqual((p['quads'],p['fitted_shells'],p['vertices']),(4,1,8))
+            self.assertEqual((p['control_points'],p['smooth'],p['closed_splines']),(16,8,2))
+            self.assertEqual((p['splines'],p['geometric_boundary'],p['seam_edges']),(6,8,0))
+            self.assertEqual((p['min'],p['max']),([-1,-1,0],[1,1,20]))
+            full=self.run_file(data,binary,fit=True)
+            self.assertEqual(full,self.run_file(data,binary))
+            self.assertEqual((full['quads'],full['smooth']),(640,0))
+            omitted=self.run_file(data,binary,target=7000,omit=True,fit=True)
+            self.assertGreaterEqual(omitted['boundary'],12)
+
+    def test_shuffled_pipe_triangles_fit_the_same_four_patches(self):
+        data,binary=pipe_fixture([(i,1,0) for i in range(5)])
+        start=data['bufferViews'][1]['byteOffset']
+        faces=[binary[i:i+12] for i in range(start,len(binary),12)]
+        random.Random(47).shuffle(faces)
+        p=self.run_file(data,binary[:start]+b''.join(faces),target=64,fit=True)
+        self.assertEqual((p['quads'],p['closed_splines'],p['smooth']),(4,2,8))
+        self.assertEqual((p['boundary'],p['seam_edges'],p['omitted_triangles']),(8,0,0))
+
+    def test_fitted_pipe_retains_caps_radius_changes_and_bends(self):
+        for reverse in (False,True):
+            data,binary=pipe_fixture([(0,1,0),(1,1,0),(2,2,0),(4,1,1),(5,1,2),(6,1,2)],caps=True,reverse=reverse)
+            p=self.run_file(data,binary,fit=True,target=100)
+            self.assertEqual((p['fitted_shells'],p['boundary'],p['omitted_triangles']),(1,0,0))
+            self.assertEqual((p['min'],p['max']),([-2,-2,0],[3,2,6]))
+            self.assertGreater(p['smooth'],0)
+            self.assertLess(p['smooth'],p['control_points'])
+            self.assertLess(p['quads'],100)
+            self.assertEqual(p['high_valence'],0)
+
+    def test_fitted_torus_has_no_boundary_and_preserves_bounds(self):
+        rows=[(math.sin(i*math.pi/8),5+math.cos(i*math.pi/8),0) for i in range(16)]
+        data,binary=pipe_fixture(rows+[rows[0]],sides=64)
+        p=self.run_file(data,binary,target=100,fit=True)
+        self.assertEqual((p['fitted_shells'],p['boundary'],p['seam_edges']),(1,0,0))
+        self.assertEqual(p['fitted_quads'],p['quads'])
+        self.assertLessEqual(p['quads'],100)
+        self.assertEqual((p['min'],p['max']),([-6,-6,-1],[6,6,1]))
+        self.assertGreater(p['smooth'],0)
+
+    def test_spline_fit_mixed_scene_and_part_selection(self):
+        data,binary=pipe_fixture([(0,1,0),(8,1,0)])
+        data['meshes'].append({'primitives':[{'attributes':{'POSITION':0},'indices':2}]})
+        data['nodes'].append({'mesh':1,'translation':[10,0,0]})
+        data['scenes'][0]['nodes'].insert(0,1)
+        data['bufferViews'].append({'buffer':0,'byteOffset':len(binary),'byteLength':12})
+        data['accessors'].append({'bufferView':2,'componentType':5125,'count':3,'type':'SCALAR'})
+        binary+=struct.pack('<3I',0,8,16)
+        data['buffers'][0]['byteLength']=len(binary)
+        p=self.run_file(data,binary,target=64,fit=True)
+        self.assertEqual((p['parts'],p['quads'],p['fitted_quads'],p['material_groups']),(2,7,4,2))
+        self.assertEqual(p['max'][0],11)
+        only=self.run_file(data,binary,target=64,fit=True,part=1)
+        self.assertEqual((only['parts'],only['quads'],only['smooth']),(1,4,8))
+        omitted=self.run_file(data,binary,target=64,fit=True,omit=True)
+        self.assertEqual((omitted['parts'],omitted['omitted_parts'],omitted['omitted_triangles']),(1,1,1))
+
+    def test_spline_fit_falls_back_at_a_material_change_or_incomplete_row(self):
+        data,binary=pipe_fixture([(0,1,0),(2,1,0),(4,1,0)],sides=16)
+        positions=struct.unpack('<144f',binary[:576])
+        points=list(zip(*(iter(positions),)*3))
+        triangles=list(zip(*(iter(struct.unpack('<192I',binary[576:])),)*3))
+        for colors in ([0]*32+[1]*32,[0]*63):
+            d,b=colored_mesh(points,triangles[:len(colors)],colors)
+            p=self.run_file(d,b,target=1000,fit=True)
+            self.assertEqual(p,self.run_file(d,b,target=1000))
+            self.assertEqual(p['fitted_shells'],0)
+            self.assertEqual(len(p['materials']),len(set(colors)))
 
     def test_density_target_reduces_final_patch_count(self):
         data,binary=fixture(*icosphere(2))
