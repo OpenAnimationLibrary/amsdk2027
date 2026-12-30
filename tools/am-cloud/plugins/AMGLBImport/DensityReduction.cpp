@@ -88,6 +88,17 @@ void ReducePart(Part& p,double ratio){
 size_t Triangles(const Plan& p){size_t n=0;for(const auto& part:p.parts)n+=part.faces.size();return n;}
 }
 Plan BuildImportPlan(const Plan& source,const ImportOptions& options){
+    if(options.partNumber){
+        if(options.partNumber>source.parts.size())throw Error("Selected part is unavailable.");
+        // Start each preview from the original, transformed triangles. Preserve
+        // the full material table so the selected part's indices stay valid.
+        Plan selected;
+        selected.parts.push_back(source.parts[options.partNumber-1]);
+        selected.inputTriangles=selected.parts.front().faces.size();
+        selected.materials=source.materials;
+        selected.notes=source.notes;
+        return BuildImportPlan(selected,{options.targetPatches,options.omitUnpaired,0});
+    }
     if(options.targetPatches>MaxOutputQuads)throw Error("Target patches must be 0 to 100,000.");
     ValidateSource(source);
     Plan best=source;bool haveBest=false;std::string limit;

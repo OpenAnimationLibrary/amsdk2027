@@ -49,26 +49,43 @@ SplinePlan RouteConnected(const Part& part) {
     const auto emit = [&]() {
         SplinePlan result;result.edges=edges.size();result.occurrences.resize(neighbors.size());
         std::set<Edge> remaining=edges;
+        constexpr size_t absent=std::numeric_limits<size_t>::max();
+        std::vector<size_t> active(neighbors.size(),absent);
+        const auto save = [&](SplinePath path) {
+            if(path.vertex.size()<2||(path.closed&&path.vertex.size()<3))throw Error("Invalid spline path.");
+            for(auto v:path.vertex)++result.occurrences[v];
+            result.paths.push_back(std::move(path));
+        };
         const auto walk = [&](uint32_t start,uint32_t next) {
-            SplinePath path;path.vertex.push_back(start);
+            SplinePath path;path.vertex.push_back(start);active[start]=0;
             uint32_t previous=start,current=next;
             while(true) {
                 if(!remaining.erase(edge(previous,current)))throw Error("Spline routing reused an edge.");
                 const auto following=through[current].at(previous);
-                if(current==start&&following==next) {path.closed=true;break;}
-                path.vertex.push_back(current);
+                // Close explicit loops and walks ending at their own first CP.
+                if(current==start&&(following==next||following==end)){path.closed=true;break;}
+                const auto at=active[current];
+                if(at==absent){
+                    active[current]=path.vertex.size();
+                    path.vertex.push_back(current);
+                }else{
+                    // A walk can cross itself at a junction. Extract the cycle
+                    // so AttachCPs receives two distinct splines. The loop and
+                    // remainder each keep one CP here, with every edge intact.
+                    SplinePath cycle;cycle.closed=true;
+                    for(size_t k=at;k<path.vertex.size();++k){
+                        const auto v=path.vertex[k];
+                        cycle.vertex.push_back(v);
+                        if(k!=at)active[v]=absent;
+                    }
+                    path.vertex.resize(at+1);
+                    save(std::move(cycle));
+                }
                 if(following==end)break;
                 previous=current;current=following;
             }
-            // Two unpaired boundary half-edges can terminate the same walk at its
-            // starting corner. Close that path explicitly instead of asking AttachCPs
-            // to delete a duplicated endpoint later.
-            if(!path.closed&&path.vertex.front()==path.vertex.back()) {
-                path.closed=true;path.vertex.pop_back();
-            }
-            if(path.vertex.size()<2||(path.closed&&path.vertex.size()<3))throw Error("Invalid spline path.");
-            for(auto v:path.vertex)++result.occurrences[v];
-            result.paths.push_back(std::move(path));
+            for(auto v:path.vertex)active[v]=absent;
+            save(std::move(path));
         };
         // Start with unpaired half-edges, then consume the remaining closed paths.
         for(uint32_t v=0;v<through.size();++v)for(const auto& p:through[v])

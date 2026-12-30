@@ -1,8 +1,31 @@
-# AMGLBImport 0.1.9 — Animation:Master GLB importer
+# AMGLBImport 0.1.10 — Animation:Master GLB importer
 
 Developed for Rodney Baker / OpenAnimationLibrary with OpenAI Codex assistance.
 Windows x64, A:M 19.5 SDK, native C++ command HXT. This is an updated host-test
 candidate: successful CI builds do not certify behavior inside A:M.
+
+## Isolating native imports in 0.1.10
+
+A:M closed after **Import** and before displaying the motorcycle with 0.1.9.
+The exact failing call is unknown. Do not retry that build on this model.
+The old converter would have joined control points on the same spline at
+61 locations. The new routing separates these loops before creating any
+model, preserving all 48,370 quads. The importer also checks SDK results,
+checks patch size before reading corners, looks up control points again
+after patch discovery and avoids opening a failed import during recovery.
+
+**Import** defaults to **All parts**. Choose a single named part to preview
+and import it into its own model in the original world position. Clear
+**Open the model view when finished** to skip OpenView and ZoomFit.
+For the first motorcycle test, use just `Front_Tire_1` with the view off.
+See [the host checklist](HOST-TEST-GLB.md) before testing the full model.
+
+After file selection the importer tries to write a local diagnostic trace
+to `%TEMP%\AMGLBImport-0.1.10-<process>-<tick>.log`. Each line records
+elapsed system ticks in milliseconds, the operation and two numeric values
+such as a part number and a count. The trace contains no paths, part names,
+geometry or pointer values. Nothing is uploaded. It can be deleted after
+testing. An unwritable temp folder disables logging without blocking import.
 
 ## Touching parts and centimeter exports in 0.1.9
 
@@ -161,8 +184,8 @@ hash. Host acceptance of this new binary remains pending.
 The chosen Model/Group is a menu context only; import always creates a new model.
 Cancelling either dialog creates nothing. Cancel is available before import;
 the native conversion itself has no mid-import cancellation. If the host conversion
-fails, a visibly named `GLB INCOMPLETE - ...` model can remain. Inspect or remove
-that new model. Automatic rollback and one-step Undo are not promised.
+fails, a visibly named `GLB INCOMPLETE - ...` model can remain. Discard the
+test project without saving. Automatic rollback and one-step Undo are not promised.
 
 ## Quad conversion
 

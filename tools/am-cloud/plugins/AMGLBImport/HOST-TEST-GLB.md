@@ -1,8 +1,31 @@
-# AMGLBImport 0.1.9 native host acceptance — pending
+# AMGLBImport 0.1.10 native host acceptance — pending
 
 Record the exact HXT SHA-256 from the original receipt, A:M version, Release/Debug
 host type, OS, menu context and results. Keep `runtime_tested: false` in the
 build-generated receipt; append independent host evidence in a reviewed update.
+
+### Isolate the reported motorcycle crash first
+
+The owner reported that 0.1.9 closed A:M after clicking **Import**, before
+any model appeared. The failing operation is unknown. Do not repeat the
+0.1.9 test. Use the 0.1.10 Release HXT in a fresh disposable project.
+Stop at the first failure. Keep the last lines of the newest
+`%TEMP%\AMGLBImport-0.1.10-*.log` if present, the dialog settings and
+any error message. A stage marks the start of an operation, so the final
+line alone cannot prove the cause. Discard any incomplete test project.
+
+1. Choose `motorcycle_cm.glb` and select **Front_Tire_1**. Leave target at
+   0, omission and Mirror Z off, scale at 1 cm/unit. Clear **Open the model
+   view when finished**. Expect 1,152 patches, 2,304 spline CPs and one
+   material group. Confirm the model appears in Objects without a view.
+2. After successful completion open the tire manually. Check its original
+   position, shading and save/reopen. Try **Front_Fender_Stays_19** (288
+   patches), **Headlight_Shell_13** (892) and **Fuel_Tank_33** (3,834)
+   individually. Check the preview tracks the selection and that choosing
+   **All parts** restores the full count.
+3. Only after the smaller tests pass, try all parts in a fresh project with
+   auto-open off. Check the log for Complete and open the view manually.
+   Test automatic opening separately after a successful manual open.
 
 ### Motorcycle and scale check
 
@@ -17,7 +40,7 @@ The following are portable converter results to check in A:M.
    Check blank, zero and excessive scales disable Import. Cancel without edits.
 2. Import at 1 cm/unit. Expect 46,804 source triangles, 56 named parts,
    48,370 four-sided patches, 52,776 mesh vertices and 105,552 spline CP
-   records. Check 56 material groups using ten colors and neutral seam groups
+   records on 7,487 splines (2,979 closed). Check 56 material groups using ten colors and neutral seam groups
    for 21 parts. Check both wheels, brake discs, steering, tank and seat.
 3. Inspect both fender stays in wireframe. On a copy, move one bar's cap
    center and check that the adjoining bar stays put. Undo the test edit.
@@ -34,7 +57,7 @@ counts. Inspect shared edges for unintended splits, then save and reopen.
 
 ### Routing regression
 
-- Confirm the popup/dialog version is **0.1.9**, then reimport the unchanged
+- Confirm the popup/dialog version is **0.1.10**, then reimport the unchanged
   `Low_Poly_Quad_Sunglasses.glb` at target 0. Test omission both off and on.
   Expected: 406 patches, 424 mesh vertices / 848 spline CP records, 11 part
   selection groups and 25 colored material groups. Both brass hinge backs must
@@ -45,14 +68,14 @@ counts. Inspect shared edges for unintended splits, then save and reopen.
   must not be required to make the initial import finish.
 - Recheck the original sword and cube/color fixtures, including Mirror Z.
   Every quad must span at least two distinct spline paths while every
-  attachment still contains at most two spline CP records.
+  attachment still contains at most two spline CP records on distinct splines.
 - If native verification fails, retain the popup's version, expected/actual
-  counts, missing/unexpected counts and first missing part, plus an untouched
-  saved model. No separate error-log file is promised by this plugin.
+  counts, missing/unexpected counts and first missing part, plus the last
+  trace lines. Avoid saving a failed import.
 
 New option checks, in addition to the default-behavior checks below:
 
-- Verify the dialog title is 0.1.9. Target `0` and omission off preserve 0.1.5
+- Verify the dialog title is 0.1.10. Target `0` and omission off preserve 0.1.5
   conversion counts. Changing either option disables Import until Update preview.
   Enter/Import must never use stale results. Reject invalid/out-of-range targets.
 - Set a lower patch budget on a dense curved mesh. Review target versus actual,
@@ -124,7 +147,7 @@ New option checks, in addition to the default-behavior checks below:
 9. Test Undo/Redo and deletion of the new model. Record actual behavior: this
    version creates a new model and does not promise a single atomic Undo entry.
    Existing models must remain unchanged. If conversion fails, a named incomplete
-   model may remain; it must remain inspectable/removable without a crash.
+   model may remain. Do not open it. Discard the test project without saving.
 10. Close A:M, restore the prior binary (or remove this new HXT), restart and verify
    the rollback. Do not install the Debug artifact in ordinary A:M.
 

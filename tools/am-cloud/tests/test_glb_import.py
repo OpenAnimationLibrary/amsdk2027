@@ -174,11 +174,12 @@ class GLBImportTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.temporary.cleanup()
 
-    def run_file(self, data=None, binary=None, raw=None, valid=True, target=0, omit=False, name='fixture.glb'):
+    def run_file(self, data=None, binary=None, raw=None, valid=True, target=0, omit=False, name='fixture.glb', part=0):
         path = self.work / name
         path.write_bytes(raw if raw is not None else encode(data, binary))
         args=[str(self.executable), str(path), str(target)]
-        if omit:args.append('omit')
+        if omit or part:args.append('omit' if omit else 'keep')
+        if part:args.append(str(part))
         result = subprocess.run(args, cwd=self.work, env=self.env, capture_output=True, text=True, timeout=30 if target else 10)
         self.assertIn(result.returncode, (0, 1), result.stderr)
         self.assertNotIn('Sanitizer', result.stderr)
@@ -397,6 +398,8 @@ class GLBImportTests(unittest.TestCase):
             self.assertNotIn('Sanitizer',result.stderr)
 
     def test_original_sword_imports_with_quad_seam_fallback(self):
+        # Previously 23 attachments paired two occurrences on the same
+        # spline. The driver now rejects every such route, open or closed.
         p=self.run_file(raw=(SOURCE/'examples/simple_sword.glb').read_bytes())
         self.assertEqual((p['triangles'],p['parts'],p['material_groups'],p['high_valence']),(2324,13,13,0))
         self.assertEqual(p['quads'],5544)
@@ -419,6 +422,23 @@ class GLBImportTests(unittest.TestCase):
         p=self.run_file(data,binary)
         self.assertEqual(p['parts'],2)
         self.assertEqual(p['materials'],[{'faces':1,'rgba':[1,0,0,1]},{'faces':1,'rgba':[0,0,1,.5]}])
+
+    def test_one_part_import_preserves_world_position_and_material(self):
+        data,binary=fixture()
+        data['materials']=[{'pbrMetallicRoughness':{'baseColorFactor':color}}
+                           for color in ([1,0,0,1],[0,1,0,1])]
+        data['meshes'].append(copy.deepcopy(data['meshes'][0]))
+        for i,mesh in enumerate(data['meshes']):
+            mesh['primitives'][0]['material']=i
+        data['nodes']=[{'children':[1,2],'translation':[10,0,0]},
+                       {'mesh':0},{'mesh':1,'translation':[2,3,4]}]
+        p=self.run_file(data,binary,part=2,omit=True,target=1)
+        self.assertEqual((p['parts'],p['triangles'],p['quads'],p['material_groups']),(1,2,1,1))
+        self.assertEqual((p['min'],p['max']),([12,3,4],[13,4,4]))
+        self.assertEqual(p['materials'],[{'faces':1,'rgba':[0,1,0,1]}])
+        self.assertEqual(self.run_file(data,binary,part=1)['min'],[10,0,0])
+        self.assertIn('Selected part',self.run_file(data,binary,part=3,valid=False))
+        self.assertEqual(self.run_file(data,binary)['parts'],2)
 
     def test_spline_routing_on_regular_grid_and_poles(self):
         points=[(x,y,0) for y in range(5) for x in range(5)]

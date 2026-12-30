@@ -11,7 +11,7 @@ from build_support import archive_name, sha256, verify_hash
 
 HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parent.parent
-VERSION = '0.1.9'
+VERSION = '0.1.10'
 
 
 def package(native_zip: Path, output: Path) -> Path:

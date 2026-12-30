@@ -11,10 +11,14 @@
 #include <algorithm>
 int main(int argc,char** argv){
     try{
-        if(argc<2||argc>4)throw amglb::Error("Expected a GLB path, optional target, and optional omit.");
+        if(argc<2||argc>5)throw amglb::Error("Expected GLB, optional target, omit/keep and part number.");
         amglb::ImportOptions options;
         if(argc>=3){size_t used=0;options.targetPatches=std::stoull(argv[2],&used);if(argv[2][used])throw amglb::Error("Invalid target.");}
-        if(argc==4){if(std::string(argv[3])!="omit")throw amglb::Error("Invalid omission option.");options.omitUnpaired=true;}
+        if(argc>=4){
+            if(std::string(argv[3])=="omit")options.omitUnpaired=true;
+            else if(std::string(argv[3])!="keep")throw amglb::Error("Invalid omission option.");
+        }
+        if(argc==5)options.partNumber=std::stoull(argv[4]);
         std::ifstream input(argv[1],std::ios::binary);
         if(!input)throw amglb::Error("Cannot read fixture.");
         std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)),{});
@@ -102,7 +106,11 @@ int main(int argc,char** argv){
             for(size_t pathIndex=0;pathIndex<routing.paths.size();++pathIndex){const auto& path=routing.paths[pathIndex];
                 if(path.closed)++closed;
                 controlPoints+=path.vertex.size();
-                for(auto v:path.vertex)++occurrences.at(v);
+                std::set<uint32_t> seenOnPath;
+                for(auto v:path.vertex){
+                    if(!seenOnPath.insert(v).second)throw amglb::Error("Same-spline attachment in "+part.name);
+                    ++occurrences.at(v);
+                }
                 for(size_t k=0;k+1<path.vertex.size();++k){const auto edge=std::minmax(path.vertex[k],path.vertex[k+1]);++routed[edge];edgeSpline[edge]=pathIndex;}
                 if(path.closed){const auto edge=std::minmax(path.vertex.back(),path.vertex.front());++routed[edge];edgeSpline[edge]=pathIndex;}
             }
@@ -114,6 +122,7 @@ int main(int argc,char** argv){
             }
             for(size_t v=0;v<neighbors.size();++v){
                 const auto degree=neighbors[v].size();
+                if(occurrences[v]!=routing.occurrences.at(v))throw amglb::Error("Incorrect planned attachment size.");
                 if(degree==3){++threeWay;if(occurrences[v]!=2)throw amglb::Error("Three-way center has more than two spline CPs.");}
                 if(degree==4&&occurrences[v]!=2)throw amglb::Error("Four-way crossing has more than two spline CPs.");
                 if(degree>4||occurrences[v]>2)throw amglb::Error("Test found a junction exceeding two splines.");
