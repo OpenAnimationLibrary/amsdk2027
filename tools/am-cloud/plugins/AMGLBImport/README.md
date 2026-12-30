@@ -1,8 +1,29 @@
-# AMGLBImport 0.1.8 — Animation:Master GLB importer
+# AMGLBImport 0.1.9 — Animation:Master GLB importer
 
 Developed for Rodney Baker / OpenAnimationLibrary with OpenAI Codex assistance.
 Windows x64, A:M 19.5 SDK, native C++ command HXT. This is an updated host-test
 candidate: successful CI builds do not certify behavior inside A:M.
+
+## Touching parts and centimeter exports in 0.1.9
+
+One named mesh can contain separate solids. On a motorcycle, the centers
+of two fender stay caps can round to the same position when the importer
+subdivides the caps and converts them to A:M coordinates. The importer now
+keeps those control points independent, so the bars can be edited separately.
+It still rejects precision loss within a connected surface, even across a
+fallback seam, and rejects coincident four-corner patches in the same part.
+This change leaves the original source mesh checks and patch limits in place.
+
+For files named `*_cm.glb` (case insensitive), the dialog suggests **1 cm
+per unit**. All other files start at **100 cm per unit** for standard glTF
+meters. The suffix is a hint. Edit the scale to override it and check the
+live X, Y, Z dimensions before importing. Scale edits reuse the preview.
+
+The original motorcycle passes portable conversion at full density with
+56 named parts, 48,370 quads, 56 material groups and ten colors. No triangles
+are omitted. The 4,304 unwelded seam edges mean some surfaces can separate
+when edited. See the host checklist for native verification. Automated tests
+generate small fixtures, including two differently colored capped bars.
 
 ## Sparse vertex attributes in 0.1.8
 
@@ -131,8 +152,9 @@ hash. Host acceptance of this new binary remains pending.
 3. Start A:M and use a disposable project. Right-click **Objects**, a **Model**,
    or a **Group inside a model** → **Import → GLB as Quad Patches...**
 4. Choose a GLB. Set target patches and omission if desired, then click **Update
-   preview**. Review actual part, quad, omission and unwelded seam counts. Default scale is **100 cm per
-   GLB unit**, matching glTF meters. Mirror Z is an explicit orientation option.
+   preview**. Review actual part, quad, omission and unwelded seam counts. Check
+   the dimensions and scale (1 cm/unit for `*_cm.glb`, 100 otherwise).
+   Mirror Z is an explicit orientation option.
 5. Click Import. A new embedded, editable model is created. Check wireframe,
    shaded surfaces, dimensions, named groups and colors; save as `.mdl`.
 
@@ -164,8 +186,9 @@ that new model. Automatic rollback and one-step Undo are not promised.
   passes share one million fan-corner checks per part; minimum seam count is not
   guaranteed. Only remaining cut fans receive coincident, unwelded vertex copies.
   No converted face is removed, duplicated or reassigned to a different material.
-  Native float preparation permits these explicitly tracked copies, while still
-  rejecting unrelated vertices collapsed by scale/coordinate precision.
+  Native float preparation permits these explicitly tracked copies and contact
+  between independent solids. It rejects distinct vertices that collapse within
+  the same connected surface.
 - Route each mesh edge once. Four-edge junctions use two through-splines;
   three-edge junctions use one through-spline and one ending spline. CPs remain
   peaked. Every attachment has at most two spline CP records, including seam sides.

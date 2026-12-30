@@ -174,8 +174,8 @@ class GLBImportTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.temporary.cleanup()
 
-    def run_file(self, data=None, binary=None, raw=None, valid=True, target=0, omit=False):
-        path = self.work / 'fixture.glb'
+    def run_file(self, data=None, binary=None, raw=None, valid=True, target=0, omit=False, name='fixture.glb'):
+        path = self.work / name
         path.write_bytes(raw if raw is not None else encode(data, binary))
         args=[str(self.executable), str(path), str(target)]
         if omit:args.append('omit')
@@ -567,6 +567,61 @@ class GLBImportTests(unittest.TestCase):
         self.assertEqual(p['geometric_boundary'],24)
         expected=n*math.sin(math.pi/n)*math.sqrt(1+math.cos(math.pi/n)**2)
         self.assertAlmostEqual(p['area'],expected,places=6)
+
+    def test_independent_solids_touch_only_after_subdivision(self):
+        # As on the fender stays, one named part contains separate surfaces.
+        # Only their generated edge midpoints coincide, exactly or after rounding.
+        for delta in (0., .00001):
+            data,binary=fixture([(-1,0,0),(1,0,0),(0,1,0),
+                                 (delta,0,-1),(delta,0,1),(delta,-1,0)],list(range(6)))
+            data['nodes']=[{'translation':[1000,0,0],'children':[1]}, {'mesh':0}]
+            for name in ('bars_cm.glb','bars.glb'):
+                with self.subTest(delta=delta,name=name):
+                    p=self.run_file(data,binary,name=name)
+                    self.assertEqual((p['parts'],p['surface_components'],p['native_contacts']),(1,2,1))
+                    self.assertEqual((p['quads'],p['vertices'],p['seam_copies'],p['area']),(6,14,0,2))
+                    self.assertEqual((p['material_groups'],p['omitted_triangles'],p['high_valence']),(1,0,0))
+
+    def test_capped_stays_keep_separate_surfaces_and_colors(self):
+        # Two closed octagonal bars in one mesh, turned relative to each other.
+        # The translated cap centers round together only after subdivision.
+        points,triangles=[],[]
+        for sign in (1,-1):
+            base=len(points)
+            for z in (0,sign*5):
+                for i in range(8):
+                    angle=(i+.25*sign)*math.pi/4
+                    points.append((math.cos(angle),math.sin(angle),z-(.00001 if sign<0 else 0)))
+            faces=[]
+            for i in range(8):
+                j=(i+1)%8
+                faces.extend([(i,j,j+8),(i,j+8,i+8)])
+            for i in range(0,8,2):
+                j=(i+2)%8
+                faces.extend([(i,j,i+1),(8+i,9+i,8+j)])
+            faces.extend([(0,4,2),(0,6,4),(8,10,12),(8,12,14)])
+            triangles.extend(tuple(base+v for v in face[::sign]) for face in faces)
+        data,binary=colored_mesh(points,triangles,[0]*28+[1]*28)
+        data['nodes']=[{'translation':[10,20,1000],'children':[1]}, {'mesh':0}]
+        p=self.run_file(data,binary,name='stays_cm.glb')
+        self.assertEqual((p['parts'],p['triangles'],p['native_contacts']),(1,56,1))
+        self.assertEqual((p['subdivided'],p['geometric_boundary'],p['omitted_triangles']),(2,0,0))
+        self.assertEqual(p['material_groups'],2)
+        self.assertEqual([m['faces'] for m in p['materials']],[p['quads']//2]*2)
+
+    def test_rounding_must_not_superimpose_whole_patches(self):
+        points=[(x,y,z) for x in (0.,.00001) for y,z in ((0,0),(1,0),(1,1),(0,1))]
+        data,binary=fixture(points,[0,1,2,0,2,3,4,5,6,4,6,7])
+        data['nodes'][0]['translation']=[1000,0,0]
+        error=self.run_file(data,binary,valid=False)
+        self.assertIn('patches coincide',error)
+
+    def test_centimeter_hint_only_for_terminal_suffix(self):
+        for stem,scale in [('model_cm',1),('model.v2_CM',1),('model_Cm',1),
+                           ('model',100),('model_cm_copy',100),('modelcm',100),('x',100)]:
+            with self.subTest(stem=stem):
+                p=self.run_file(*fixture(),name=stem+'.glb')
+                self.assertEqual(p['cm_per_unit'],scale)
 
     def test_unrelated_vertices_still_reject_native_precision_collapse(self):
         data,binary=fixture([(0,0,0),(.00001,0,0),(.00001,.00001,0),(0,.00001,0)])

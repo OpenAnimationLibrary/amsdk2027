@@ -447,21 +447,55 @@ void ConvertToQuads(Plan& p,bool omitUnpaired){
     if(omitUnpaired&&p.parts.empty()){p.minimum=p.maximum={};p.vertices=p.outputQuads=0;return;}
     ValidatePlan(p);
 }
+double SuggestedScale(const std::string& fileStem){
+    const auto n=fileStem.size();
+    const bool centimeters=n>=3 && fileStem[n-3]=='_' &&
+        (fileStem[n-2]=='c'||fileStem[n-2]=='C') && (fileStem[n-1]=='m'||fileStem[n-1]=='M');
+    return centimeters?1.:100.;
+}
 std::vector<std::array<float,3>> PreparePositions(const Part& part,double scale,bool mirror){
     if(!std::isfinite(scale)||scale<.001||scale>100000)throw Error("Invalid import scale.");
     if(!part.seamSource.empty()&&part.seamSource.size()!=part.vertices.size())throw Error("Incomplete seam vertex provenance.");
-    std::vector<std::array<float,3>> out;out.reserve(part.vertices.size());
-    std::map<std::array<float,3>,size_t> unique;
+    // A single mesh node can contain independent solids whose subdivided
+    // caps meet at one point. Determine connectivity by vertex identity before
+    // rounding, joining seam copies for this check only. Never weld by position.
+    Components shells(part.vertices.size());
+    for(size_t i=0;i<part.seamSource.size();++i){
+        const auto source=part.seamSource[i];
+        if(source>=part.vertices.size()||part.seamSource[source]!=source)throw Error("Invalid seam vertex provenance.");
+        shells.Join(source,i);
+    }
+    for(const auto& f:part.faces){
+        if(f.count!=4)throw Error("Native preparation requires quads.");
+        for(auto v:f.vertex){
+            if(v>=part.vertices.size())throw Error("Invalid native vertex index.");
+            shells.Join(f.vertex[0],v);
+        }
+    }
+    using Point=std::array<float,3>;
+    std::vector<Point> out;out.reserve(part.vertices.size());
+    std::map<std::pair<size_t,Point>,size_t> unique;
+    bool multipleShells=false;
     for(size_t i=0;i<part.vertices.size();++i){auto v=part.vertices[i]*scale;if(mirror)v.z=-v.z;
         if(!Finite(v)||std::max({std::abs(v.x),std::abs(v.y),std::abs(v.z)})>1000000)throw Error("Scaled coordinates exceed 1,000,000 cm.");
-        const std::array<float,3> p={static_cast<float>(v.x),static_cast<float>(v.y),static_cast<float>(v.z)};
-        const auto [found,inserted]=unique.emplace(p,i);
+        const Point p={static_cast<float>(v.x),static_cast<float>(v.y),static_cast<float>(v.z)};
+        const auto shell=shells.Root(i);
+        if(shell!=shells.Root(0))multipleShells=true;
+        const auto [found,inserted]=unique.emplace(std::make_pair(shell,p),i);
         if(!inserted&&(part.seamSource.empty()||part.seamSource[i]!=part.seamSource[found->second]))
             throw Error("Scale and coordinate precision collapse distinct vertices. Recenter or simplify the mesh.");
         out.push_back(p);
     }
+    // Contact must not turn two thin, separated layers into duplicate patches.
+    std::set<std::array<Point,4>> patches;
     for(const auto& f:part.faces){std::array<Vec3,4> p;
         for(size_t k=0;k<4;++k){const auto& v=out.at(f.vertex[k]);p[k]={v[0],v[1],v[2]};}
+        if(multipleShells){
+            std::array<Point,4> corners;
+            for(size_t k=0;k<4;++k)corners[k]=out[f.vertex[k]];
+            std::sort(corners.begin(),corners.end());
+            if(!patches.insert(corners).second)throw Error("Separate patches coincide at A:M precision. Recenter or simplify the mesh.");
+        }
         const auto n=Cross(p[1]-p[0],p[2]-p[0]),n2=Cross(p[2]-p[0],p[3]-p[0]);
         if(Length(n)<1e-12||Length(n2)<1e-12||Dot(n,n2)<=0)throw Error("Scaled quad is degenerate at A:M precision.");
     }

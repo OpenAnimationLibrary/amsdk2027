@@ -1,4 +1,4 @@
-// AMGLBImport 0.1.8. Developed for Rodney Baker with OpenAI Codex assistance.
+// AMGLBImport 0.1.9. Developed for Rodney Baker with OpenAI Codex assistance.
 #include "StdAfx.h"
 #include "ImportCore.h"
 #include "MaterialSurface.h"
@@ -33,13 +33,16 @@ class ImportDialog final:public CDialog {
     bool initialized=false,dirty=true;
 public:
     amglb::Plan plan;
-    double scale=100;
+    double scale;
     bool mirror=false;
-    explicit ImportDialog(const amglb::Plan& p):CDialog(IDD_IMPORT,CWnd::FromHandle(GetMainApplicationWnd())),source(p){}
+    ImportDialog(const amglb::Plan& p,double suggestedScale)
+        :CDialog(IDD_IMPORT,CWnd::FromHandle(GetMainApplicationWnd())),source(p),scale(suggestedScale){}
 protected:
     BOOL OnInitDialog() override {
         CDialog::OnInitDialog();
-        SetDlgItemText(IDC_SCALE,"100");SetDlgItemText(IDC_TARGET,"0");
+        CString initial;initial.Format("%.0f",scale);
+        SetDlgItemText(IDC_SCALE,initial);SetDlgItemText(IDC_TARGET,"0");
+        if(scale==1)SetDlgItemText(IDC_UNIT_HINT,"The _cm filename suffix suggests 1 cm per unit. Adjust the scale if needed.");
         static_cast<CEdit*>(GetDlgItem(IDC_SCALE))->SetLimitText(32);
         static_cast<CEdit*>(GetDlgItem(IDC_TARGET))->SetLimitText(6);
         initialized=true;UpdatePreview();return TRUE;
@@ -47,14 +50,38 @@ protected:
     BOOL OnCommand(WPARAM wParam,LPARAM lParam) override {
         const auto id=LOWORD(wParam),notification=HIWORD(wParam);
         if(initialized&&id==IDC_PREVIEW&&notification==BN_CLICKED){UpdatePreview();return TRUE;}
+        if(initialized&&id==IDC_SCALE&&notification==EN_CHANGE){UpdateScale();return TRUE;}
         if(initialized&&((id==IDC_TARGET&&notification==EN_CHANGE)||(id==IDC_OMIT&&notification==BN_CLICKED))){
-            dirty=true;GetDlgItem(IDOK)->EnableWindow(FALSE);
+            dirty=true;UpdateScale();
             SetDlgItemText(IDC_SUMMARY,"Options changed. Click Update preview to calculate the new patch count and omitted regions.");
         }
         return CDialog::OnCommand(wParam,lParam);
     }
+    // Scaling and mirroring leave topology unchanged. Reuse the last valid bounds.
+    bool UpdateScale(){
+        CString value;GetDlgItemText(IDC_SCALE,value);
+        std::istringstream input(value.GetString());input.imbue(std::locale::classic());
+        input>>scale;const bool parsed=bool(input);input>>std::ws;
+        bool valid=parsed&&input.eof()&&std::isfinite(scale)&&scale>=.001&&scale<=100000;
+        std::ostringstream dimensions;dimensions.imbue(std::locale::classic());
+        if(!valid)dimensions<<"Enter 0.001 to 100000 cm per unit using a decimal point.";
+        else if(!dirty&&plan.outputQuads){
+            const auto lo=plan.minimum*scale,hi=plan.maximum*scale;
+            if(std::max({-lo.x,-lo.y,-lo.z,hi.x,hi.y,hi.z})>1000000){
+                dimensions<<"Scaled coordinates exceed 1,000,000 cm. Reduce the scale.";
+                valid=false;
+            }else{
+                const auto size=hi-lo;
+                dimensions<<"Dimensions (X, Y, Z)  "<<size.x<<" x "<<size.y<<" x "<<size.z<<" cm";
+            }
+        }
+        SetDlgItemText(IDC_DIMENSIONS,dimensions.str().c_str());
+        const bool ready=valid&&!dirty&&plan.outputQuads!=0;
+        GetDlgItem(IDOK)->EnableWindow(ready);
+        return ready;
+    }
     void UpdatePreview(){
-        dirty=true;GetDlgItem(IDOK)->EnableWindow(FALSE);
+        dirty=true;UpdateScale();
         CString value;GetDlgItemText(IDC_TARGET,value);
         std::istringstream input(value.GetString());input.imbue(std::locale::classic());amglb::ImportOptions options;
         input>>options.targetPatches;const bool parsed=bool(input);input>>std::ws;
@@ -71,25 +98,17 @@ protected:
         s
          <<plan.pairedQuads<<" triangle pairs reconstructed ("<<plan.curvedPairs<<" curved); "<<plan.subdividedComponents<<" regions subdivided\r\n"
          <<plan.outputQuads<<" four-sided faces; "<<plan.vertices<<" mesh vertices\r\n\r\n"
-         <<"Creates a new editable model with peaked control points and basic colors.\r\n"
-         <<"Dimensions at 100 cm/unit: "<<(plan.maximum.x-plan.minimum.x)*100<<" x "
-         <<(plan.maximum.y-plan.minimum.y)*100<<" x "<<(plan.maximum.z-plan.minimum.z)*100<<" cm.\r\n";
+         <<"Creates a new editable model with peaked control points and basic colors.\r\n";
         s<<"\r\nFour-sided patches only. Each CP attachment uses at most two splines. Part selection groups have no surface overrides.\r\n";
         if(plan.seamCopies)s<<"\r\nTopology fallback/cutouts: "<<plan.seamEdges<<" unwelded seam edges in "<<plan.seamedParts
             <<" parts ("<<plan.seamCopies<<" separate vertex copies). Surfaces meet in place, but seam sides move separately when edited. See each part's Seam points selection group.\r\n";
         for(const auto& note:plan.notes)s<<"\r\n"<<note;
         if(!plan.outputQuads)s<<"\r\nNo four-point patches remain. Disable omission or adjust density to retain geometry.";
-        SetDlgItemText(IDC_SUMMARY,s.str().c_str());dirty=false;GetDlgItem(IDOK)->EnableWindow(plan.outputQuads!=0);
+        SetDlgItemText(IDC_SUMMARY,s.str().c_str());dirty=false;UpdateScale();
     }
     void OnOK() override {
         if(dirty){UpdatePreview();return;} // Never import a stale preview.
-        if(!plan.outputQuads)return;
-        CString value;GetDlgItemText(IDC_SCALE,value);
-        std::istringstream input(value.GetString());input.imbue(std::locale::classic());
-        input>>scale;const bool parsed=bool(input);input>>std::ws;
-        if(!parsed||!input.eof()||!std::isfinite(scale)||scale<.001||scale>100000){
-            MessageBox("Enter centimeters per GLB unit from 0.001 to 100000, using a decimal point.","GLB Import",MB_OK|MB_ICONWARNING);return;
-        }
+        if(!UpdateScale())return;
         mirror=IsDlgButtonChecked(IDC_MIRROR)==BST_CHECKED;CDialog::OnOK();
     }
 };
@@ -102,8 +121,11 @@ struct PreparedPart {
     std::vector<amglb::MaterialGroup> materials;
 };
 PreparedPart Prepare(const amglb::Part& part,double scale,bool mirror){
-    PreparedPart out;out.routing=amglb::RouteSplines(part);out.materials=amglb::GroupMaterials(part);out.vertices.reserve(part.vertices.size());
-    for(const auto& p:amglb::PreparePositions(part,scale,mirror))out.vertices.emplace_back(p[0],p[1],p[2]);
+    PreparedPart out;out.vertices.reserve(part.vertices.size());
+    try{
+        for(const auto& p:amglb::PreparePositions(part,scale,mirror))out.vertices.emplace_back(p[0],p[1],p[2]);
+    }catch(const amglb::Error& e){throw amglb::Error("Part '"+part.name+"': "+e.what());}
+    out.routing=amglb::RouteSplines(part);out.materials=amglb::GroupMaterials(part);
     return out;
 }
 void SetFloat(HFloatProperty* property,double value){
@@ -324,7 +346,8 @@ extern "C" __declspec(dllexport) BOOL HxtOnCommand(HTreeObject* object,uint32_t 
             bytes.resize(static_cast<size_t>(size));
             if(input.Read(bytes.data(),static_cast<UINT>(bytes.size()))!=bytes.size())throw amglb::Error("Cannot read the complete GLB.");}
         amglb::Plan source;{CWaitCursor busy;source=amglb::ReadGLB(bytes);amglb::ValidateSource(source);}
-        ImportDialog dialog(source);const auto result=dialog.DoModal();if(result==IDCANCEL)return TRUE;if(result!=IDOK)throw amglb::Error("Cannot open the import preview.");
+        ImportDialog dialog(source,amglb::SuggestedScale(file.GetFileTitle().GetString()));
+        const auto result=dialog.DoModal();if(result==IDCANCEL)return TRUE;if(result!=IDOK)throw amglb::Error("Cannot open the import preview.");
         const auto& plan=dialog.plan;
         CWaitCursor busy;NativePlan expected;std::vector<PreparedPart> prepared;
         for(const auto& part:plan.parts)prepared.push_back(Prepare(part,dialog.scale,dialog.mirror));
@@ -341,6 +364,6 @@ extern "C" __declspec(dllexport) BOOL HxtOnCommand(HTreeObject* object,uint32_t 
     catch(const std::exception& e){failure=e.what();}catch(...){failure="Unexpected import error.";}
     if(created){failure+="\n\nA model named GLB INCOMPLETE may remain. Inspect or remove that new model. Existing models were not edited.";
         try{created->SetChanged();created->Update();created->OpenView();RefreshAllTrees();}catch(CException* e){e->Delete();}catch(...){} }
-    failure="GLB Import 0.1.8\n\n"+failure;
+    failure="GLB Import 0.1.9\n\n"+failure;
     AfxMessageBox(failure.c_str(),MB_OK|MB_ICONERROR);return FALSE;
 }

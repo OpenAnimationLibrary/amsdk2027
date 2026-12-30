@@ -1,6 +1,7 @@
 // Portable test driver; stdout is machine-readable summary, no A:M dependency.
 #include "ImportCore.h"
 #include "MaterialSurface.h"
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -18,11 +19,21 @@ int main(int argc,char** argv){
         if(!input)throw amglb::Error("Cannot read fixture.");
         std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)),{});
         const auto source=amglb::ReadGLB(bytes);auto plan=amglb::BuildImportPlan(source,options);
+        const double scale=amglb::SuggestedScale(std::filesystem::path(argv[1]).stem().string());
+        size_t nativeContacts=0,controlPoints=0;
         size_t boundary=0,geometricBoundary=0,threeWay=0,highValence=0,splineCount=0,closed=0,materialGroups=0,seams=0,copies=0,components=0,largest=0;double area=0;
         std::map<uint32_t,size_t> materials;
         std::map<uint32_t,double> materialAreas;
         for(const auto& part:plan.parts){
-            for(bool mirror:{false,true})amglb::PreparePositions(part,100,mirror);
+            const auto positions=amglb::PreparePositions(part,scale,false);
+            const auto mirrored=amglb::PreparePositions(part,scale,true);
+            std::set<std::array<float,3>> seen;
+            for(size_t i=0;i<positions.size();++i){
+                auto flipped=positions[i];flipped[2]=-flipped[2];
+                if(flipped!=mirrored.at(i))throw amglb::Error("Mirror Z changed another coordinate.");
+                if(!part.seamSource.empty()&&part.seamSource[i]!=i)continue;
+                if(!seen.insert(positions[i]).second)++nativeContacts;
+            }
             std::map<std::pair<uint32_t,uint32_t>,int> edges;
             std::map<std::pair<uint32_t,uint32_t>,std::vector<size_t>> facesAt;
             std::map<std::pair<uint32_t,uint32_t>,std::set<std::pair<uint32_t,uint32_t>>> weldedEdges;
@@ -90,6 +101,7 @@ int main(int argc,char** argv){
             std::vector<size_t> occurrences(part.vertices.size());
             for(size_t pathIndex=0;pathIndex<routing.paths.size();++pathIndex){const auto& path=routing.paths[pathIndex];
                 if(path.closed)++closed;
+                controlPoints+=path.vertex.size();
                 for(auto v:path.vertex)++occurrences.at(v);
                 for(size_t k=0;k+1<path.vertex.size();++k){const auto edge=std::minmax(path.vertex[k],path.vertex[k+1]);++routed[edge];edgeSpline[edge]=pathIndex;}
                 if(path.closed){const auto edge=std::minmax(path.vertex.back(),path.vertex.front());++routed[edge];edgeSpline[edge]=pathIndex;}
@@ -110,6 +122,7 @@ int main(int argc,char** argv){
         if(seams!=plan.seamEdges||copies!=plan.seamCopies||boundary!=geometricBoundary+2*seams)
             throw amglb::Error("Fallback seam reporting does not match actual topology.");
         std::cout<<std::setprecision(12)<<"{\"triangles\":"<<plan.inputTriangles<<",\"quads\":"<<plan.outputQuads
+            <<",\"cm_per_unit\":"<<scale<<",\"native_contacts\":"<<nativeContacts<<",\"control_points\":"<<controlPoints
             <<",\"curved_pairs\":"<<plan.curvedPairs<<",\"paired\":"<<plan.pairedQuads<<",\"subdivided\":"<<plan.subdividedComponents
             <<",\"target\":"<<plan.targetPatches<<",\"reduced_triangles\":"<<plan.reducedTriangles<<",\"omitted_triangles\":"<<plan.omittedTriangles<<",\"omitted_parts\":"<<plan.omittedParts<<",\"density_attempts\":"<<plan.densityAttempts
             <<",\"density_target_met\":"<<(!plan.targetPatches||plan.outputQuads<=plan.targetPatches?"true":"false")

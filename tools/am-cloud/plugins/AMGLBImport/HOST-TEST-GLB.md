@@ -1,8 +1,29 @@
-# AMGLBImport 0.1.8 native host acceptance — pending
+# AMGLBImport 0.1.9 native host acceptance — pending
 
 Record the exact HXT SHA-256 from the original receipt, A:M version, Release/Debug
 host type, OS, menu context and results. Keep `runtime_tested: false` in the
 build-generated receipt; append independent host evidence in a reviewed update.
+
+### Motorcycle and scale check
+
+Use a disposable project and the original `motorcycle_cm.glb` supplied separately.
+The following are portable converter results to check in A:M.
+
+1. Leave Target patches at 0 and **Leave unpaired triangles empty** off.
+   Confirm the editable scale starts at 1 cm/unit and dimensions are about
+   82 × 125 × 209.9 cm (X, Y, Z). Change scale to 2 and back. Check that
+   dimensions follow immediately and the counts stay fixed. A copy without
+   the `_cm` suffix should start at 100 and accept a manual override of 1.
+   Check blank, zero and excessive scales disable Import. Cancel without edits.
+2. Import at 1 cm/unit. Expect 46,804 source triangles, 56 named parts,
+   48,370 four-sided patches, 52,776 mesh vertices and 105,552 spline CP
+   records. Check 56 material groups using ten colors and neutral seam groups
+   for 21 parts. Check both wheels, brake discs, steering, tank and seat.
+3. Inspect both fender stays in wireframe. On a copy, move one bar's cap
+   center and check that the adjoining bar stays put. Undo the test edit.
+   Inspect the 4,304 unwelded seam edges separately. Check shaded surfaces,
+   Find Patches, save/reopen, render, repeat with Mirror Z and check that no
+   unexpected patches or color changes appear. Record any slow operations.
 
 ### Sparse attribute check
 
@@ -13,7 +34,7 @@ counts. Inspect shared edges for unintended splits, then save and reopen.
 
 ### Routing regression
 
-- Confirm the popup/dialog version is **0.1.8**, then reimport the unchanged
+- Confirm the popup/dialog version is **0.1.9**, then reimport the unchanged
   `Low_Poly_Quad_Sunglasses.glb` at target 0. Test omission both off and on.
   Expected: 406 patches, 424 mesh vertices / 848 spline CP records, 11 part
   selection groups and 25 colored material groups. Both brass hinge backs must
@@ -31,7 +52,7 @@ counts. Inspect shared edges for unintended splits, then save and reopen.
 
 New option checks, in addition to the default-behavior checks below:
 
-- Verify the dialog title is 0.1.8. Target `0` and omission off preserve 0.1.5
+- Verify the dialog title is 0.1.9. Target `0` and omission off preserve 0.1.5
   conversion counts. Changing either option disables Import until Update preview.
   Enter/Import must never use stale results. Reject invalid/out-of-range targets.
 - Set a lower patch budget on a dense curved mesh. Review target versus actual,

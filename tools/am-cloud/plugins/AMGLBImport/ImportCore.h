@@ -82,8 +82,10 @@ void ValidateSource(const Plan& plan);
 void ConvertToQuads(Plan& plan,bool omitUnpaired=false);
 Plan BuildImportPlan(const Plan& source,const ImportOptions& options);
 void ValidatePlan(Plan& plan);
-// Apply native float precision before touching the host. Only explicitly
-// recorded seam copies may coincide after scaling/mirroring.
+// Editable cm per unit. The file dialog supplies the name without its extension.
+double SuggestedScale(const std::string& fileStem);
+// Apply native float precision before touching the host. Disconnected shells
+// can touch. Only tracked seam copies may coincide within one shell.
 std::vector<std::array<float,3>> PreparePositions(const Part& part,double scale,bool mirror);
 // Each mesh edge occurs exactly once. Three-way junctions have two CP records:
 // one through-spline and one ending spline, never three overlapping splines.
