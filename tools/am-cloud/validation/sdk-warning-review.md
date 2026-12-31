@@ -46,3 +46,9 @@ Matrix_64[ d ].pdb for the non-inline Rotate2VQ implementation. MakeaBone 0.1.0
 used the SDK's Rotate2VQ_inline to avoid that static object dependency.
 Version 0.1.1 computes the quaternion directly to preserve small offsets near
 both Z directions. It still avoids the static object and rejects LNK4099.
+
+## AMGLBImport
+
+The native adapter includes the same SDK scene headers. It assigns RGBFloat
+components directly and does not invoke these RGBByte scaling operators. The
+existing exact-location policy is reused unchanged; other warnings remain fatal.

@@ -1,0 +1,27 @@
+#include <winres.h>
+#include "resource.h"
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+IDD_IMPORT DIALOGEX 0, 0, 365, 332
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "GLB Import 0.1.12 - Quad Patches"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Import:", -1, 10, 12, 38, 12
+    COMBOBOX IDC_PART, 49, 9, 306, 160, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Target patches (0 = full density):", -1, 10, 36, 146, 12
+    EDITTEXT IDC_TARGET, 163, 33, 65, 15, ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP
+    PUSHBUTTON "Update preview", IDC_PREVIEW, 254, 33, 101, 16
+    AUTOCHECKBOX "Fit smooth splines to pipes and rings (requires a nonzero target)", IDC_FIT_SPLINES, 10, 53, 345, 14
+    AUTOCHECKBOX "Leave unpaired triangles empty (keep reconstructed quads)", IDC_OMIT, 10, 70, 345, 14
+    EDITTEXT IDC_SUMMARY, 10, 89, 345, 114, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Centimeters per GLB unit:", -1, 10, 215, 129, 12
+    EDITTEXT IDC_SCALE, 143, 212, 74, 15, ES_AUTOHSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "Mirror Z axis", IDC_MIRROR, 232, 214, 105, 14
+    LTEXT "GLB files normally use meters (100 cm per unit).", IDC_UNIT_HINT, 10, 231, 345, 12
+    LTEXT "", IDC_DIMENSIONS, 10, 246, 345, 12
+    LTEXT "Save MDL writes a new model file without changing the project. Open the file separately in A:M. Direct import is experimental and can close A:M.", -1, 10, 263, 345, 24
+    AUTOCHECKBOX "Open a view after direct import", IDC_OPEN_VIEW, 10, 290, 345, 13
+    DEFPUSHBUTTON "Save MDL...", IDOK, 121, 310, 75, 14
+    PUSHBUTTON "Import directly...", IDC_DIRECT, 203, 310, 90, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 300, 310, 55, 14
+END
