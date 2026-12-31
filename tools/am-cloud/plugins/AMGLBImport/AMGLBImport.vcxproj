@@ -65,6 +65,8 @@
   <ItemGroup>
     <ClCompile Include="DensityReduction.cpp" />
     <ClInclude Include="SplineFit.h" />
+    <ClInclude Include="ModelWriter.h" />
+    <ClInclude Include="SplineWalk.h" />
     <ClCompile Include="third_party\meshoptimizer\simplifier.cpp" />
     <ClCompile Include="third_party\meshoptimizer\allocator.cpp" />
     <ClInclude Include="third_party\meshoptimizer\meshoptimizer.h" />

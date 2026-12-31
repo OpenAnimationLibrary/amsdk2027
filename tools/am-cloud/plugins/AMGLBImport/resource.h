@@ -11,3 +11,4 @@
 #define IDC_PART 1009
 #define IDC_OPEN_VIEW 1010
 #define IDC_FIT_SPLINES 1011
+#define IDC_DIRECT 1012

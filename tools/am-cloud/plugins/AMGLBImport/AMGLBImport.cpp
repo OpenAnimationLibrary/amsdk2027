@@ -1,10 +1,13 @@
-// AMGLBImport 0.1.11. Developed for Rodney Baker with OpenAI Codex assistance.
+// AMGLBImport 0.1.12. Developed for Rodney Baker with OpenAI Codex assistance.
 #include "StdAfx.h"
 #include "ImportCore.h"
 #include "MaterialSurface.h"
+#include "ModelWriter.h"
+#include "SplineWalk.h"
 #include "resource.h"
 #include "SDK/Entry.h"
 #include "SDK/HModel.h"
+#include "SDK/HProject.h"
 #include "SDK/HPropert.h"
 #include "RGBFloat.h"
 #include "HashTime.h"
@@ -12,6 +15,7 @@
 #include "SDK/HCP.h"
 #include "SDK/Misc.h"
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <locale>
 #include <map>
@@ -29,7 +33,7 @@ public:
         wchar_t temp[MAX_PATH]={},path[MAX_PATH]={};
         const auto n=GetTempPathW(_countof(temp),temp);
         if(!n||n>=_countof(temp))return;
-        if(_snwprintf_s(path,_countof(path),_TRUNCATE,L"%lsAMGLBImport-0.1.11-%lu-%llu.log",
+        if(_snwprintf_s(path,_countof(path),_TRUNCATE,L"%lsAMGLBImport-0.1.12-%lu-%llu.log",
             temp,GetCurrentProcessId(),GetTickCount64())<0)return;
         file=CreateFileW(path,GENERIC_WRITE,FILE_SHARE_READ,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
     }
@@ -56,17 +60,22 @@ bool ContextOK(HTreeObject* object,uint32_t index){
 }
 class ImportDialog final:public CDialog {
     const amglb::Plan& source;
+    const ImportTrace& trace;
     bool initialized=false,dirty=true;
 public:
     amglb::Plan plan;
     double scale;
-    bool mirror=false,openView=true;
+    bool mirror=false,openView=false,direct=false;
     size_t partNumber=0,controlPoints=0;
-    ImportDialog(const amglb::Plan& p,double suggestedScale)
-        :CDialog(IDD_IMPORT,CWnd::FromHandle(GetMainApplicationWnd())),source(p),scale(suggestedScale){}
+    ImportDialog(const amglb::Plan& p,double suggestedScale,const ImportTrace& log)
+        :CDialog(IDD_IMPORT,CWnd::FromHandle(GetMainApplicationWnd())),source(p),trace(log),scale(suggestedScale){}
 protected:
     BOOL OnInitDialog() override {
         CDialog::OnInitDialog();
+        trace.mark("InitDialog");
+        for(int id:{IDC_PART,IDC_TARGET,IDC_FIT_SPLINES,IDC_OMIT,IDC_SCALE,IDC_MIRROR,IDC_SUMMARY,
+                    IDC_DIRECT,IDC_OPEN_VIEW,IDC_DIMENSIONS,IDOK,IDCANCEL})
+            if(!::GetDlgItem(m_hWnd,id)){trace.mark("MissingControl",static_cast<size_t>(id));EndDialog(IDABORT);return FALSE;}
         CString initial;initial.Format("%.0f",scale);
         SetDlgItemText(IDC_SCALE,initial);
         const bool dense=source.inputTriangles>10000;
@@ -75,7 +84,7 @@ protected:
         if(scale==1)SetDlgItemText(IDC_UNIT_HINT,"The _cm filename suffix suggests 1 cm per unit. Adjust the scale if needed.");
         SendDlgItemMessage(IDC_SCALE,EM_SETLIMITTEXT,32);
         SendDlgItemMessage(IDC_TARGET,EM_SETLIMITTEXT,6);
-        CheckDlgButton(IDC_OPEN_VIEW,BST_CHECKED);
+        CheckDlgButton(IDC_OPEN_VIEW,BST_UNCHECKED);
         for(size_t i=0;i<=source.parts.size();++i){
             const char* label=i?source.parts[i-1].name.c_str():"All parts";
             if(SendDlgItemMessage(IDC_PART,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label))!=static_cast<LRESULT>(i)){
@@ -83,11 +92,12 @@ protected:
             }
         }
         SendDlgItemMessage(IDC_PART,CB_SETCURSEL,0);
-        GetDlgItem(IDC_PART)->EnableWindow(source.parts.size()>1);
+        ::EnableWindow(::GetDlgItem(m_hWnd,IDC_PART),source.parts.size()>1);
         initialized=true;UpdatePreview();return TRUE;
     }
     BOOL OnCommand(WPARAM wParam,LPARAM lParam) override {
         const auto id=LOWORD(wParam),notification=HIWORD(wParam);
+        if(initialized&&id==IDC_DIRECT&&notification==BN_CLICKED){Accept(true);return TRUE;}
         if(initialized&&id==IDC_PREVIEW&&notification==BN_CLICKED){UpdatePreview();return TRUE;}
         if(initialized&&id==IDC_PART&&notification==CBN_SELCHANGE){UpdatePreview();return TRUE;}
         if(initialized&&id==IDC_SCALE&&notification==EN_CHANGE){UpdateScale();return TRUE;}
@@ -122,7 +132,8 @@ protected:
         }
         SetDlgItemText(IDC_DIMENSIONS,dimensions.str().c_str());
         const bool ready=valid&&!dirty&&plan.outputQuads!=0;
-        GetDlgItem(IDOK)->EnableWindow(ready);
+        ::EnableWindow(::GetDlgItem(m_hWnd,IDOK),ready);
+        ::EnableWindow(::GetDlgItem(m_hWnd,IDC_DIRECT),ready);
         return ready;
     }
     void UpdatePreview(){
@@ -143,7 +154,12 @@ protected:
         options.partNumber=partNumber=static_cast<size_t>(selection);
         size_t smooth=0;controlPoints=0;
         try{
-            CWaitCursor busy;plan=amglb::BuildImportPlan(source,options);
+            CWaitCursor busy;
+            trace.mark("BuildPlan",partNumber,options.targetPatches);
+            trace.mark("Options",options.fitSplines,options.omitUnpaired);
+            plan={};
+            plan=amglb::BuildImportPlan(source,options);
+            trace.mark("RoutePreview",plan.parts.size(),plan.outputQuads);
             for(const auto& part:plan.parts){
                 const auto routing=amglb::RouteSplines(part);
                 for(const auto& path:routing.paths){
@@ -152,7 +168,7 @@ protected:
                 }
             }
         }
-        catch(const std::exception& e){SetDlgItemText(IDC_SUMMARY,(std::string("Preview unavailable: ")+e.what()+"\r\n\r\nAdjust the options and update the preview.").c_str());return;}
+        catch(const std::exception& e){trace.mark("PreviewFailed");SetDlgItemText(IDC_SUMMARY,(std::string("Preview unavailable: ")+e.what()+"\r\n\r\nAdjust the options and update the preview.").c_str());return;}
         std::ostringstream s;s.imbue(std::locale::classic());
         if(partNumber)s<<"Only "<<source.parts[partNumber-1].name<<" at its original world position.\r\n";
         s<<plan.parts.size()<<" of "<<(partNumber?1:source.parts.size())<<" selected parts retained; "<<plan.inputTriangles<<" source triangles\r\n";
@@ -168,19 +184,23 @@ protected:
         for(const auto& note:plan.notes)s<<"\r\n"<<note;
         if(!plan.outputQuads)s<<"\r\nNo four-point patches remain. Disable omission or adjust density to retain geometry.";
         SetDlgItemText(IDC_SUMMARY,s.str().c_str());dirty=false;UpdateScale();
+        trace.mark("PreviewReady",plan.outputQuads,controlPoints);
     }
-    void OnOK() override {
+    void OnOK() override {Accept(false);}
+    void Accept(bool live){
         if(dirty||static_cast<size_t>(SendDlgItemMessage(IDC_PART,CB_GETCURSEL))!=partNumber){UpdatePreview();return;}
         if(!UpdateScale())return;
-        // A caution threshold for this test build, not a known host limit.
-        if(plan.outputQuads>10000||controlPoints>24000){
+        if(live){
             CString warning;
-            warning.Format("This import will create %zu patches and %zu spline control points. Dense models may cause A:M to stop responding or close.\n\nChoose No to lower the target or select one part. Import anyway?",plan.outputQuads,controlPoints);
+            warning.Format("Direct import can close A:M and lose unsaved work. This will create %zu patches and %zu spline control points in the project.\n\nChoose No to return to Save MDL. Continue with direct import?",plan.outputQuads,controlPoints);
             if(AfxMessageBox(warning,MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return;
         }
-        openView=IsDlgButtonChecked(IDC_OPEN_VIEW)==BST_CHECKED;
-        mirror=IsDlgButtonChecked(IDC_MIRROR)==BST_CHECKED;CDialog::OnOK();
+        direct=live;openView=live&&IsDlgButtonChecked(IDC_OPEN_VIEW)==BST_CHECKED;
+        mirror=IsDlgButtonChecked(IDC_MIRROR)==BST_CHECKED;
+        trace.mark(live?"DirectSelected":"SaveSelected",partNumber,plan.outputQuads);
+        initialized=false;CDialog::OnOK();
     }
+    void OnCancel() override {initialized=false;CDialog::OnCancel();}
 };
 using Point=std::array<float,3>;
 using Quad=std::array<uint32_t,4>;
@@ -261,28 +281,41 @@ void CreatePart(HModelCache* model,const amglb::Part& part,const PreparedPart& p
     size_t pathNumber=0;
     for(const auto& path:prepared.routing.paths){
         ++pathNumber;
-        if(path.vertex.size()>256)trace.mark("LongSpline",pathNumber,path.vertex.size());
+        const bool log=pathNumber==1||pathNumber%64==0||path.vertex.size()>256;
+        if(log)trace.mark("StartSpline",pathNumber,path.vertex.size());
         Vector first=prepared.vertices[path.vertex[0]],second=prepared.vertices[path.vertex[1]];
         auto* spline=model->StartSpline(&first,&second);if(!spline)throw amglb::Error("A:M could not create a spline.");
         auto* one=spline->GetHeadCP();auto* two=one?one->GetNext():nullptr;
         if(!one||!two)throw amglb::Error("A:M returned an incomplete spline.");
-        const auto setTurn=[&](HCP* cp,size_t k){
-            if(!path.smooth.empty()&&path.smooth.at(k))cp->SetSmooth();
-            else cp->SetPeaked();
-        };
-        setTurn(one,0);setTurn(two,1);occurrences.emplace_back(path.vertex[0],one);occurrences.emplace_back(path.vertex[1],two);
+        const auto offset=occurrences.size();
+        occurrences.emplace_back(path.vertex[0],one);occurrences.emplace_back(path.vertex[1],two);
         for(size_t k=2;k<path.vertex.size();++k){auto* cp=spline->CreateCPAtTail(prepared.vertices[path.vertex[k]]);
             if(!cp)throw amglb::Error("A:M could not create a control point.");
-            setTurn(cp,k);occurrences.emplace_back(path.vertex[k],cp);
+            occurrences.emplace_back(path.vertex[k],cp);
         }
-        if(path.closed){spline->MakeLooped(TRUE);expected.closed.insert(spline);}
+        if(path.closed){
+            if(log)trace.mark("CloseSpline",number,pathNumber);
+            spline->MakeLooped(TRUE);
+            auto* tail=occurrences.back().second;
+            if(!tail->IsLoop()&&one->GetPrev()!=tail)throw amglb::Error("A:M did not close a planned spline.");
+            expected.closed.insert(spline);
+        }
+        // A smooth turn can require both neighbors. Finish the path first.
+        if(log)trace.mark("SplineTurns",number,pathNumber);
+        for(size_t k=0;k<path.vertex.size();++k){
+            auto* cp=occurrences[offset+k].second;
+            if(!path.smooth.empty()&&path.smooth.at(k))cp->SetSmooth();
+            else cp->SetPeaked();
+        }
     }
     trace.mark("AttachCPs",number,occurrences.size());
+    size_t attachment=0;
     for(const auto& occurrence:occurrences){auto*& head=heads[occurrence.first];
         if(!head)head=occurrence.second;
         // AttachCPs TRUE means the second CP was deleted (SDK Grid contract),
         // not success. Closed paths are already looped, so no deletion is planned.
         else{
+            if(attachment++%256==0)trace.mark("AttachPair",number,attachment);
             auto* spline=head->GetSpline();
             auto* other=occurrence.second->GetSpline();
             if(!spline||!other||spline==other)throw amglb::Error("Invalid or same-spline attachment.");
@@ -354,10 +387,7 @@ LiveStacks CheckMesh(HModelCache* model,const NativePlan& expected){
     size_t total=0;
     for(auto* spline=model->GetHeadSpline();spline;spline=spline->GetNextSpline()){
         if(!splines.insert(spline).second||splines.size()>amglb::MaxOutputQuads*4)throw amglb::Error("Unexpected native spline structure.");
-        auto* first=spline->GetHeadCP();std::set<HCP*> visited;
-        if(!first)throw amglb::Error("A:M returned an empty spline.");
-        for(auto* cp=first;cp;){
-            if(!visited.insert(cp).second){if(cp==first)break;throw amglb::Error("Unexpected native CP loop.");}
+        amglb::WalkSpline(spline->GetHeadCP(),expected.closed.count(spline)!=0,[&](HCP* cp){
             if(++total>amglb::MaxOutputQuads*8)throw amglb::Error("Unexpected native control point count.");
             auto* head=RequireHead(cp);
             const auto* position=head->GetModelPosition();
@@ -366,14 +396,8 @@ LiveStacks CheckMesh(HModelCache* model,const NativePlan& expected){
             if(found==expected.vertices.end()||found->second.first!=Position(*position))throw amglb::Error("Native vertex differs from the spline plan.");
             auto& stack=stacks[id];stack.push_back(cp);
             if(stack.size()>2)throw amglb::Error("A:M attached more than two spline CPs at one junction.");
-            auto* next=cp->GetNext();
-            if(next)actualEdges.insert(std::minmax(id,RequireHead(next)->GetID()));
-            else if(expected.closed.count(spline)){
-                if(!cp->IsLoop()&&!first->IsLoop()&&first->GetPrev()!=cp)throw amglb::Error("A:M did not close a planned spline.");
-                actualEdges.insert(std::minmax(id,RequireHead(first)->GetID()));
-            }
-            cp=next;
-        }
+            return id;
+        },[&](uint32_t a,uint32_t b){actualEdges.insert(std::minmax(a,b));});
     }
     for(const auto& v:expected.vertices)if(stacks[v.first].size()!=v.second.second)
         throw amglb::Error("A:M junction has an unexpected number of spline CPs.");
@@ -453,7 +477,156 @@ void VerifyAndColor(HModelCache* model,const NativePlan& expected,const amglb::P
     }
     for(auto* group:expected.groups)if(auto* attr=group->GetAttr();attr&&!attr->IsNull())throw amglb::Error("A named selection group has an unexpected surface override.");
 }
+// Keep the two paths separate. Saving never acquires a model handle and never
+// enters FindPatches, OpenView or any other model-editing SDK operation.
+struct Conversion {
+    amglb::Plan plan;
+    std::string name;
+    double scale=1;
+    bool mirror=false,direct=false,openView=false;
+};
+bool ChooseConversion(Conversion& conversion,const ImportTrace& trace){
+    CString path,title;
+    {
+        trace.mark("ChooseGLB");
+        CFileDialog file(TRUE,"glb",nullptr,OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR,
+                         "Binary glTF (*.glb)|*.glb||",CWnd::FromHandle(GetMainApplicationWnd()));
+        const auto result=file.DoModal();
+        if(result==IDCANCEL)return false;
+        if(result!=IDOK)throw amglb::Error("Cannot open the GLB file dialog.");
+        path=file.GetPathName();title=file.GetFileTitle();
+    }
+    amglb::Plan source;
+    {
+        trace.mark("ReadGLB");
+        CWaitCursor busy;
+        CFile input(path,CFile::modeRead|CFile::shareDenyWrite|CFile::typeBinary);
+        const auto size=input.GetLength();
+        if(size<28||size>amglb::MaxFileBytes)throw amglb::Error("Select a complete GLB file, at most 32 MiB.");
+        std::vector<uint8_t> bytes(static_cast<size_t>(size));
+        if(input.Read(bytes.data(),static_cast<UINT>(size))!=size)throw amglb::Error("Cannot read the complete GLB.");
+        trace.mark("DecodeGLB");
+        source=amglb::ReadGLB(bytes);amglb::ValidateSource(source);
+    }
+    trace.mark("Preview",source.parts.size(),source.inputTriangles);
+    ImportDialog dialog(source,amglb::SuggestedScale(title.GetString()),trace);
+    const auto result=dialog.DoModal();
+    if(result==IDCANCEL)return false;
+    if(result!=IDOK||!dialog.plan.outputQuads||dialog.plan.parts.empty())
+        throw amglb::Error("The import preview did not return a model.");
+    trace.mark("Density",dialog.controlPoints,dialog.plan.fittedShells);
+    conversion.name=dialog.partNumber?dialog.plan.parts.front().name:amglb::SafeName(title.GetString(),"GLB Model");
+    conversion.scale=dialog.scale;conversion.mirror=dialog.mirror;
+    conversion.direct=dialog.direct;conversion.openView=dialog.openView;
+    conversion.plan=std::move(dialog.plan);
+    return true;
+}
 
+bool SaveModel(const Conversion& conversion,const ImportTrace& trace){
+    CString suggestion("GLB-Quad-Patches.mdl");
+    for(;;){
+        CString path;
+        {
+            trace.mark("ChooseMDL");
+            CFileDialog file(FALSE,"mdl",suggestion,OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_NOREADONLYRETURN,
+                             "Animation:Master model (*.mdl)|*.mdl||",CWnd::FromHandle(GetMainApplicationWnd()));
+            file.m_ofn.lpstrTitle="Save a new A:M model";
+            const auto result=file.DoModal();
+            if(result==IDCANCEL)return false;
+            if(result!=IDOK)throw amglb::Error("Cannot open the Save MDL dialog.");
+            path=file.GetPathName();
+        }
+        if(path.Right(4).CompareNoCase(".mdl")!=0||path.Find(':',2)>=0){
+            AfxMessageBox("Choose a new file with the .mdl extension.",MB_OK|MB_ICONINFORMATION);
+            continue;
+        }
+        std::string data;
+        {
+            CWaitCursor busy;
+            trace.mark("EncodeMDL",conversion.plan.parts.size(),conversion.plan.outputQuads);
+            data=amglb::WriteModel(conversion.plan,conversion.scale,conversion.mirror,conversion.name);
+        }
+        // Encode completely before creating the file. CREATE_NEW protects
+        // both the input and existing models, even across concurrent saves.
+        trace.mark("WriteMDL",data.size());
+        HANDLE output=CreateFileA(path,GENERIC_WRITE|DELETE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(output==INVALID_HANDLE_VALUE){
+            const auto error=GetLastError();trace.mark("CreateFailed",error);
+            if(error==ERROR_FILE_EXISTS||error==ERROR_ALREADY_EXISTS){
+                AfxMessageBox("That file already exists. Choose a new name to keep the original.",MB_OK|MB_ICONINFORMATION);
+                continue;
+            }
+            throw amglb::Error("Cannot create the model file. Choose a writable folder and a new filename.");
+        }
+        DWORD written=0;
+        const bool ok=data.size()<=MAXDWORD&&WriteFile(output,data.data(),static_cast<DWORD>(data.size()),&written,nullptr)
+                      &&written==data.size()&&FlushFileBuffers(output);
+        if(!ok){
+            FILE_DISPOSITION_INFO discard{TRUE};
+            SetFileInformationByHandle(output,FileDispositionInfo,&discard,sizeof(discard));
+        }
+        const auto done=CloseHandle(output);
+        if(!ok||!done)throw amglb::Error("Could not finish saving the model. Check free space and discard any incomplete file.");
+        trace.mark("SavedMDL",written);
+        CString message;
+        message.Format("Saved %zu parts and %zu patches. The current project is unchanged.\n\nOpen the model separately in A:M.\n%s",
+                       conversion.plan.parts.size(),conversion.plan.outputQuads,path.GetString());
+        AfxMessageBox(message,MB_OK|MB_ICONINFORMATION);return true;
+    }
+}
+
+void CreateLiveModel(const Conversion& conversion,const ImportTrace& trace,bool& started){
+    const auto& plan=conversion.plan;
+    {
+        CWaitCursor busy;NativePlan expected;std::vector<PreparedPart> prepared;
+        for(const auto& part:plan.parts){
+            trace.mark("Prepare",prepared.size()+1,part.faces.size());
+            prepared.push_back(Prepare(part,conversion.scale,conversion.mirror));
+        }
+        trace.mark("CheckProject");
+        auto* project=GetHProject();
+        if(!project||project->IsLoadingProject())throw amglb::Error("Direct import requires an open project that has finished loading.");
+        trace.mark("NewModel",plan.parts.size(),plan.vertices);
+        auto* created=HModelCache::New(("GLB INCOMPLETE - "+conversion.name).c_str());
+        if(!created)throw amglb::Error("A:M could not create a new model.");
+        started=true;
+        for(size_t i=0;i<prepared.size();++i)
+            CreatePart(created,plan.parts[i],prepared[i],conversion.mirror,expected,trace,i+1);
+        VerifyAndColor(created,expected,plan,trace);
+        trace.mark("FinishModel");
+        created->SetName(conversion.name.c_str());created->SetChanged();created->Update();
+        if(conversion.openView){trace.mark("OpenView");created->OpenView();}
+        trace.mark("RefreshTrees");RefreshAllTrees();
+    }
+    trace.mark("ShowSummary");
+    CString message;
+    message.Format("Imported %zu named parts as %zu four-sided patches.\n\nCheck wireframe and shaded views before saving.",plan.parts.size(),plan.outputQuads);
+    if(plan.seamEdges){CString note;note.Format("\n\n%zu unwelded seam edges in %zu parts. Seam sides move separately.",plan.seamEdges,plan.seamedParts);message+=note;}
+    if(plan.omittedTriangles){CString note;note.Format("\n\n%zu unpaired triangles were omitted, leaving holes.",plan.omittedTriangles);message+=note;}
+    AfxMessageBox(message,MB_OK|MB_ICONINFORMATION);
+}
+
+bool RunConversion(const ImportTrace& trace,bool& started){
+    Conversion conversion;
+    if(!ChooseConversion(conversion,trace))return false;
+    // Input file, source, preview dialog and wait cursor have all unwound.
+    trace.mark("Accepted",conversion.plan.parts.size(),conversion.plan.outputQuads);
+    if(!conversion.direct)return SaveModel(conversion,trace);
+    CreateLiveModel(conversion,trace,started);
+    return true;
+}
+
+std::atomic_flag active=ATOMIC_FLAG_INIT;
+struct CommandScope {
+    ~CommandScope(){active.clear();}
+};
+// Use a fixed buffer here so a failed allocation can also be reported.
+void ReportError(const char* reason,bool started) noexcept {
+    char message[1536];
+    _snprintf_s(message,_countof(message),_TRUNCATE,"GLB Import 0.1.12\n\n%.1024s%s",
+        reason&&*reason?reason:"Import failed.",started?"\n\nAn incomplete model may remain. Discard the test project without saving.":"");
+    ::MessageBoxA(nullptr,message,"GLB Import",MB_OK|MB_ICONERROR);
+}
 }
 extern "C" __declspec(dllexport) BOOL HxtLoadCommandEntry(uint32_t index,ObjectType& type){
     if(index>=_countof(Contexts))return FALSE;type=Contexts[index];return TRUE;
@@ -465,55 +638,24 @@ extern "C" __declspec(dllexport) BOOL HxtOnAddCommandMenu(HTreeObject* object,ui
 }
 extern "C" __declspec(dllexport) BOOL HxtOnCommand(HTreeObject* object,uint32_t index){
     AFX_MANAGE_STATE(AfxGetStaticModuleState());
-    HModelCache* created=nullptr;std::string failure;
+    if(active.test_and_set())return FALSE;
+    CommandScope scope;
+    ImportTrace trace;
+    trace.mark("Command",index);
+    bool started=false;
     try{
-        if(!ContextOK(object,index))return FALSE;
-        CFileDialog file(TRUE,"glb",nullptr,OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR,"Binary glTF (*.glb)|*.glb||",CWnd::FromHandle(GetMainApplicationWnd()));
-        const auto chosen=file.DoModal();if(chosen==IDCANCEL)return TRUE;if(chosen!=IDOK)throw amglb::Error("Cannot open the GLB file dialog.");
-        ImportTrace trace;
-        trace.mark("ReadGLB");
-        std::vector<uint8_t> bytes;
-        {CFile input(file.GetPathName(),CFile::modeRead|CFile::shareDenyWrite|CFile::typeBinary);const auto size=input.GetLength();
-            if(size<28||size>amglb::MaxFileBytes)throw amglb::Error("Select a complete GLB file, at most 32 MiB.");
-            bytes.resize(static_cast<size_t>(size));
-            if(input.Read(bytes.data(),static_cast<UINT>(bytes.size()))!=bytes.size())throw amglb::Error("Cannot read the complete GLB.");}
-        amglb::Plan source;{CWaitCursor busy;source=amglb::ReadGLB(bytes);amglb::ValidateSource(source);}
-        trace.mark("Preview",source.parts.size(),source.inputTriangles);
-        ImportDialog dialog(source,amglb::SuggestedScale(file.GetFileTitle().GetString()));
-        const auto result=dialog.DoModal();
-        if(result==IDCANCEL){trace.mark("Cancelled");return TRUE;}
-        if(result!=IDOK)throw amglb::Error("Cannot open the import preview.");
-        const auto& plan=dialog.plan;
-        trace.mark("Accepted",dialog.partNumber,plan.outputQuads);
-        trace.mark("Density",dialog.controlPoints,plan.fittedShells);
-        CWaitCursor busy;NativePlan expected;std::vector<PreparedPart> prepared;
-        for(const auto& part:plan.parts){
-            trace.mark("Prepare",prepared.size()+1,part.faces.size());
-            prepared.push_back(Prepare(part,dialog.scale,dialog.mirror));
-        }
-        const auto name=dialog.partNumber?plan.parts.front().name:amglb::SafeName(file.GetFileTitle().GetString(),"GLB Model");
-        trace.mark("NewModel",plan.parts.size(),plan.vertices);
-        created=HModelCache::New(("GLB INCOMPLETE - "+name).c_str());if(!created)throw amglb::Error("A:M could not create a new model.");
-        for(size_t i=0;i<prepared.size();++i)
-            CreatePart(created,plan.parts[i],prepared[i],dialog.mirror,expected,trace,i+1);
-        VerifyAndColor(created,expected,plan,trace);
-        trace.mark("FinishModel");
-        created->SetName(name.c_str());created->SetChanged();created->Update();
-        if(dialog.openView){
-            trace.mark("OpenView");created->OpenView();
-            trace.mark("ZoomFit");created->ZoomFit();
-        }
-        trace.mark("RefreshTrees");RefreshAllTrees();
-        trace.mark("ShowSummary");
-        CString message;message.Format("Imported %zu named parts as %zu four-sided patches.\n\nCheck the model in shaded and wireframe views, then save it as an A:M model.",plan.parts.size(),plan.outputQuads);
-        if(plan.seamEdges){CString seamMessage;seamMessage.Format("\n\n%zu unwelded seam edges in %zu parts. Seam sides move separately; use the Seam points selection groups to inspect them.",plan.seamEdges,plan.seamedParts);message+=seamMessage;}
-        if(plan.omittedTriangles){CString omitted;omitted.Format("\n\n%zu unpaired triangles were omitted, leaving holes.",plan.omittedTriangles);message+=omitted;}
-        AfxMessageBox(message,MB_OK|MB_ICONINFORMATION);
-        trace.mark("Complete",plan.parts.size(),plan.outputQuads);return TRUE;
-    }catch(CException* e){char message[512]{};e->GetErrorMessage(message,_countof(message));failure=message;e->Delete();}
-    catch(const std::exception& e){failure=e.what();}catch(...){failure="Unexpected import error.";}
-    // Never re-enter the SDK on an incomplete or potentially invalid model.
-    if(created)failure+="\n\nAn incomplete model may remain in the project. Discard the test project without saving.";
-    failure="GLB Import 0.1.11\n\n"+failure;
-    AfxMessageBox(failure.c_str(),MB_OK|MB_ICONERROR);return FALSE;
+        if(!ContextOK(object,index)){trace.mark("InvalidContext");return FALSE;}
+        const bool complete=RunConversion(trace,started);
+        trace.mark(complete?"Complete":"Cancelled");return TRUE;
+    }catch(CException* e){
+        trace.mark("MfcError",started);
+        char message[512]{};
+        if(e){e->GetErrorMessage(message,_countof(message));e->Delete();}
+        ReportError(message,started);
+    }catch(const std::exception& e){
+        trace.mark("ConversionError",started);ReportError(e.what(),started);
+    }catch(...){
+        trace.mark("UnexpectedError",started);ReportError("Unexpected import error.",started);
+    }
+    return FALSE;
 }

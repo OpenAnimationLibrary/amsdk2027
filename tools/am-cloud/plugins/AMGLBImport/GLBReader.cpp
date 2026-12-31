@@ -148,20 +148,6 @@ void Mesh(Plan& plan,const cgltf_node& node,const cgltf_data& data){
         if(p.type!=cgltf_primitive_type_triangles&&p.type!=cgltf_primitive_type_triangle_strip&&p.type!=cgltf_primitive_type_triangle_fan)throw Error("This version imports triangle surfaces only; remove point/line primitives.");
         const auto* position=Attribute(p,cgltf_attribute_type_position);if(!position||position->component_type!=cgltf_component_type_r_32f)throw Error("Mesh positions must use standard float vectors.");
         const size_t count=position->count;
-        const auto pos=Unpack(position,cgltf_type_vec3,count);
-        const auto* na=Attribute(p,cgltf_attribute_type_normal);const auto* ta=Attribute(p,cgltf_attribute_type_texcoord);
-        const auto normals=na?Unpack(na,cgltf_type_vec3,count):std::vector<float>{};
-        const auto uv=ta?Unpack(ta,cgltf_type_vec2,count):std::vector<float>{};
-        if(Attribute(p,cgltf_attribute_type_color))AddNote(plan,"Vertex colors are omitted; material base colors are imported.");
-        std::vector<uint32_t> map;map.reserve(count);
-        for(size_t k=0;k<count;++k){const Vec3 v=Transform(m,{pos[k*3],pos[k*3+1],pos[k*3+2]});
-            if(!Finite(v)||std::max({std::abs(v.x),std::abs(v.y),std::abs(v.z)})>10000)throw Error("Mesh coordinates are invalid or too large.");
-            const auto key=std::make_tuple(v.x,v.y,v.z);auto it=positions.find(key);
-            if(it==positions.end()){
-                if(part.vertices.size()>=MaxVertices)throw Error("Too many vertices.");
-                it=positions.emplace(key,static_cast<uint32_t>(part.vertices.size())).first;part.vertices.push_back(v);
-            }map.push_back(it->second);
-        }
         std::vector<uint32_t> indices;
         if(p.indices){
             if(p.indices->is_sparse)throw Error("Sparse index buffers are unsupported. Export ordinary indices.");
@@ -169,11 +155,32 @@ void Mesh(Plan& plan,const cgltf_node& node,const cgltf_data& data){
             if(cgltf_accessor_unpack_indices(p.indices,indices.data(),sizeof(uint32_t),indices.size())!=indices.size())throw Error("Cannot read triangle indices.");
         }else {indices.reserve(count);for(size_t k=0;k<count;++k)indices.push_back(static_cast<uint32_t>(k));}
         if(indices.size()<3||(p.type==cgltf_primitive_type_triangles&&indices.size()%3))throw Error("Incomplete triangle list.");
-        for(auto i:indices)if(i>=count)throw Error("Triangle index is outside the vertex array.");
+        // A large POSITION table can be shared across many draw calls and
+        // instances. Keep only rows this primitive uses, in source order.
+        std::vector<uint32_t> map(count,UINT32_MAX);
+        for(auto i:indices){
+            if(i>=count)throw Error("Triangle index is outside the vertex array.");
+            map[i]=0;
+        }
         const uint32_t mat=p.material?static_cast<uint32_t>(p.material-data.materials):static_cast<uint32_t>(data.materials_count);
         const size_t triangles=p.type==cgltf_primitive_type_triangles?indices.size()/3:indices.size()-2;
         if(triangles>MaxInputTriangles-plan.inputTriangles)throw Error("This version imports at most 50,000 source triangles.");
         plan.inputTriangles+=triangles;
+        const auto pos=Unpack(position,cgltf_type_vec3,count);
+        const auto* na=Attribute(p,cgltf_attribute_type_normal);const auto* ta=Attribute(p,cgltf_attribute_type_texcoord);
+        const auto normals=na?Unpack(na,cgltf_type_vec3,count):std::vector<float>{};
+        const auto uv=ta?Unpack(ta,cgltf_type_vec2,count):std::vector<float>{};
+        if(Attribute(p,cgltf_attribute_type_color))AddNote(plan,"Vertex colors are omitted; material base colors are imported.");
+        for(size_t k=0;k<count;++k){const Vec3 v=Transform(m,{pos[k*3],pos[k*3+1],pos[k*3+2]});
+            if(!Finite(v)||std::max({std::abs(v.x),std::abs(v.y),std::abs(v.z)})>10000)throw Error("Mesh coordinates are invalid or too large.");
+            if(map[k]==UINT32_MAX)continue;
+            const auto key=std::make_tuple(v.x,v.y,v.z);auto it=positions.find(key);
+            if(it==positions.end()){
+                if(part.vertices.size()>=MaxVertices)throw Error("Too many vertices.");
+                it=positions.emplace(key,static_cast<uint32_t>(part.vertices.size())).first;part.vertices.push_back(v);
+            }
+            map[k]=it->second;
+        }
         for(size_t k=0;k<triangles;++k){
             std::array<uint32_t,3> ids;
             if(p.type==cgltf_primitive_type_triangles)ids={indices[3*k],indices[3*k+1],indices[3*k+2]};

@@ -1,44 +1,51 @@
-# AMGLBImport 0.1.11 native host acceptance — pending
+# AMGLBImport 0.1.12 native host acceptance — pending
 
 Record the exact HXT SHA-256 from the original receipt, A:M version, Release/Debug
 host type, OS, menu context and results. Keep `runtime_tested: false` in the
 build-generated receipt; append independent host evidence in a reviewed update.
 
-### Isolate the reported motorcycle crash first
+### Test file output first
 
-The owner reported that 0.1.9 closed A:M after clicking **Import**, before
-any model appeared. The failing operation is unknown. Do not repeat the
-0.1.9 test. Use the 0.1.11 Release HXT in a fresh disposable project.
-Stop at the first failure. Keep the last lines of the newest
-`%TEMP%\AMGLBImport-0.1.11-*.log` if present, the dialog settings and
-any error message. A stage marks the start of an operation, so the final
-line alone cannot prove the cause. Discard any incomplete test project.
+The owner reported further crashes after the low-density candidate. No
+specific failing SDK operation, host limit or installed binary hash has
+been established. Do not repeat the earlier live crash. Use the 0.1.12
+Release HXT in a new disposable project. Stop on the first failure.
+Save the last lines of the newest `%TEMP%\AMGLBImport-0.1.12-*.log`,
+settings, host build and any error message. Note whether it happened during
+file selection, preview, writing, opening a saved file or direct creation.
 
-The owner subsequently reported that a tire loaded individually. That
-makes density worth testing. It does not identify the fault or establish
-a host CP limit. The earlier HXT hash and settings are unconfirmed.
+1. Open **Import → GLB as Quad Patches...** and cancel the picker. Repeat
+   and cancel the preview and then the save dialog. Confirm the project stays
+   unchanged. With invalid settings or a stale preview, neither output command
+   should accept. Test Escape, Enter, part selection and rapid option changes.
+2. With `Straight-Pipe_cm.glb`, enable fitting, target 7,000 and omission off.
+   Verify four patches and 16 spline CPs. **Save MDL...** is the default.
+   Choose a new file, then repeat with an existing filename. Confirm the
+   previous file is unchanged. Check a read-only location. On success the
+   trace should contain SavedMDL and Complete without NewModel, FindPatches,
+   RefreshTrees or OpenView. No model should appear in Objects.
+3. Open the saved pipe separately. Verify two open four-CP smooth rims,
+   four straight rails, no end caps and a length of 20 cm. Inspect shading,
+   run Find Patches, save a copy and reopen. Test a bent and capped pipe too.
+4. Use **Save MDL...** on `motorcycle_cm.glb` at 1 cm/unit, fitting on, target
+   7,000, omission and Mirror Z off. For **Front_Tire_1** expect 270 patches
+   and 540 smooth CPs. For **All parts** expect 6,752 patches, 14,108 CPs
+   (9,633 smooth), 1,954 splines and 112 groups. Check 56 parts, ten colors,
+   tire profiles, springs, tank, seat, exhaust, fender stays and cooling fins.
+   Inspect, render, save a copy and reopen. Test Mirror Z separately.
+5. Update the motorcycle preview with target 0. Expect 48,370 patches and
+   105,552 CPs. Confirm **Import directly...** warns and defaults to **No**.
+   Decline and cancel the preview. Do not attempt a full-density live import.
 
-1. Choose `motorcycle_cm.glb`. Check 1 cm/unit, target **7000**, fitting
-   enabled, omission and Mirror Z off. Clear **Open the model view when
-   finished**. Select **Front_Tire_1**. Expect 270 patches and 540 smooth
-   CPs. After completion, open it manually and check the profile and tread.
-2. In another disposable project, use **All parts** and the same settings.
-   Expect 6,752 patches and 14,108 CP records (9,633 smooth), 1,954 splines
-   and 112 groups. Check ten colors and 56 parts. No seam groups or omitted
-   triangles are expected. The budget is shared, so the front tire now
-   uses 64 patches. Check the wheels, springs, tank, seat, handlebars,
-   exhaust, fender stays and cooling fins for distortion and missing caps.
-   Run Find Patches and check counts, smooth and peaked CPs, save/reopen,
-   render and Mirror Z. Test automatic opening after manual opening succeeds.
-3. Check an open straight tube with 32 evenly spaced samples per ring,
-   axis-aligned and no caps. At 7,000 with fitting on and omission off,
-   expect four side patches and two four-CP smooth rim splines. The four
-   lengthwise splines should stay straight. Verify neither opening fills
-   when A:M discovers patches. Inspect a bent and a capped example too.
-4. Enter target 0 and update the motorcycle preview. Fitting must switch
-   off. Expect 48,370 patches and 105,552 spline CPs. Click Import only to
-   check the high-density warning. Choose **No** (default). Confirm no model
-   was created. Do not run a full-density host import for this check.
+### Separate direct-import acceptance
+
+Leave this path unverified until a controlled host test is appropriate.
+Use a disposable project with no unsaved work. Start with a small fixture.
+Confirm **Open a view after direct import** is off. The native checks below
+apply to **Import directly...** only. Direct creation can close the host.
+Check that new model creation is refused when a project is unavailable or
+loading. After success, open the view manually. Test automatic opening only
+in a separate follow-up. Keep evidence for each path distinct.
 
 ### Motorcycle and scale check
 
@@ -57,7 +64,7 @@ counts. Inspect shared edges for unintended splits, then save and reopen.
 
 ### Routing regression
 
-- Confirm the popup/dialog version is **0.1.11**, then reimport the unchanged
+- Confirm the popup/dialog version is **0.1.12**, then reimport the unchanged
   `Low_Poly_Quad_Sunglasses.glb` at target 0. Test omission both off and on.
   Expected: 406 patches, 424 mesh vertices / 848 spline CP records, 11 part
   selection groups and 25 colored material groups. Both brass hinge backs must
@@ -75,7 +82,7 @@ counts. Inspect shared edges for unintended splits, then save and reopen.
 
 New option checks, in addition to the default-behavior checks below:
 
-- Verify the dialog title is 0.1.11. Target `0` and omission off preserve 0.1.5
+- Verify the dialog title is 0.1.12. Target `0` and omission off preserve 0.1.5
   conversion counts. Changing either option disables Import until Update preview.
   Enter/Import must never use stale results. Reject invalid/out-of-range targets.
 - Set a lower patch budget on a dense curved mesh. Review target versus actual,

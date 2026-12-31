@@ -1,8 +1,34 @@
-# AMGLBImport 0.1.11 — Animation:Master GLB importer
+# AMGLBImport 0.1.12 — Animation:Master GLB importer
 
 Developed for Rodney Baker / OpenAnimationLibrary with OpenAI Codex assistance.
 Windows x64, A:M 19.5 SDK, native C++ command HXT. This is an updated host-test
 candidate: successful CI builds do not certify behavior inside A:M.
+
+## Save an MDL without modifying the project in 0.1.12
+
+The owner reported further crashes. The failing operation is still unknown.
+Use **Save MDL...**, the default command, to write an A:M 19.5 model to a
+new file. The writer uses the preview's selected parts, world positions,
+scale, Mirror Z, density, omission, spline turns and material settings.
+It writes explicit patch corners and spline directions, including individual
+smooth and peaked CPs at the same junction. It never creates or opens a model
+in the project and never calls native patch discovery. Existing files cannot
+be overwritten. After saving, open the MDL separately in a disposable A:M
+project. The preview and writer run inside the plugin. File output isolates
+the model-editing stage and does not isolate the whole process.
+
+**Import directly...** remains experimental. Its confirmation always defaults
+to **No**. Avoid this command while testing the file path. On the direct path
+the plugin completes a spline before assigning turns, stops on marked loop
+tails before reading the next point, checks for a ready project, and leaves
+the model view closed by default. It no longer zooms a newly opened view.
+
+The input dialog and preview are destroyed before either output path begins.
+The plugin prevents nested invocations, traces command entry through cleanup
+and retains only referenced positions from shared source buffers. A test of
+24 indexed instances retained 96 positions instead of 393,216. All motorcycle
+positions were referenced, so this particular memory issue does not account
+for the reported motorcycle crash.
 
 ## Low-density splines in 0.1.11
 
@@ -20,9 +46,7 @@ imported by itself can receive more detail than in the whole model.
   Enter **0** and update the preview for the original full-density peaked
   conversion. This also clears the fitting checkbox.
 - Check actual patch and spline CP counts. The target is approximate.
-  Above 10,000 patches or 24,000 spline CPs, a warning defaults to **No**
-  before creating a model. These are caution thresholds chosen for testing.
-  A:M can still fail at other counts.
+  There is no established crash threshold for the host.
 
 The fitter checks connectivity, winding, materials, complete rings and
 compatible caps before replacing a strip. It measures chord deviation along
@@ -60,13 +84,11 @@ checks patch size before reading corners, looks up control points again
 after patch discovery and avoids opening a failed import during recovery.
 
 **Import** defaults to **All parts**. Choose a single named part to preview
-and import it into its own model in the original world position. Clear
-**Open the model view when finished** to skip OpenView and ZoomFit.
-For the first motorcycle test, use just `Front_Tire_1` with the view off.
+and import it into its own model in the original world position. For the first motorcycle test, use **Save MDL...**.
 See [the host checklist](HOST-TEST-GLB.md) before testing the full model.
 
-After file selection the importer tries to write a local diagnostic trace
-to `%TEMP%\AMGLBImport-0.1.11-<process>-<tick>.log`. Each line records
+At command entry the importer tries to write a local diagnostic trace
+to `%TEMP%\AMGLBImport-0.1.12-<process>-<tick>.log`. Each line records
 elapsed system ticks in milliseconds, the operation and two numeric values
 such as a part number and a count. The trace contains no paths, part names,
 geometry or pointer values. Nothing is uploaded. It can be deleted after
@@ -222,11 +244,13 @@ hash. Host acceptance of this new binary remains pending.
    preview**. Review actual part, quad, omission and unwelded seam counts. Check
    the dimensions and scale (1 cm/unit for `*_cm.glb`, 100 otherwise).
    Mirror Z is an explicit orientation option.
-5. Click Import. A new embedded, editable model is created. Check wireframe,
-   shaded surfaces, dimensions, named groups and colors; save as `.mdl`.
+5. Click **Save MDL...** and choose a new filename. After the command
+   completes, open the file separately. Check wireframe, shading, dimensions,
+   groups and colors. Preserve the original for comparison on save/reload.
 
-The chosen Model/Group is a menu context only; import always creates a new model.
-Cancelling either dialog creates nothing. Cancel is available before import;
+The chosen Model/Group supplies menu context only. Save MDL leaves the project
+unchanged. Direct import creates a new embedded model. Cancellation is available
+before conversion. Once direct creation begins,
 the native conversion itself has no mid-import cancellation. If the host conversion
 fails, a visibly named `GLB INCOMPLETE - ...` model can remain. Discard the
 test project without saving. Automatic rollback and one-step Undo are not promised.

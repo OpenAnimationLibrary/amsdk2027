@@ -1,6 +1,8 @@
 // Portable test driver; stdout is machine-readable summary, no A:M dependency.
 #include "ImportCore.h"
 #include "MaterialSurface.h"
+#include "ModelWriter.h"
+#include "SplineWalk.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -9,9 +11,43 @@
 #include <iomanip>
 #include <set>
 #include <algorithm>
+namespace {
+struct TestCP {
+    uint32_t id;
+    TestCP* next=nullptr;
+    TestCP* prev=nullptr;
+    bool tail=false;
+    bool IsLoop() const {return tail;}
+    TestCP* GetPrev() const {return prev;}
+    TestCP* GetNext() const {
+        if(tail)throw std::logic_error("Asked a closing CP for its successor.");
+        return next;
+    }
+};
+void CheckSplineTraversal(){
+    TestCP a{1},b{2},c{3};a.next=&b;b.next=&c;
+    const auto check=[&](bool closed,bool valid){
+        std::vector<std::pair<uint32_t,uint32_t>> edges;
+        size_t count=0;
+        try{
+            amglb::WalkSpline(&a,closed,[&](TestCP* cp){++count;return cp->id;},
+                [&](uint32_t from,uint32_t to){edges.emplace_back(from,to);});
+        }catch(const amglb::Error&){if(!valid)return;throw;}
+        std::vector<std::pair<uint32_t,uint32_t>> expected={{1,2},{2,3}};
+        if(closed)expected.emplace_back(3,1);
+        if(!valid||count!=3||edges!=expected)throw amglb::Error("Invalid native spline traversal.");
+    };
+    check(false,true);check(true,false);
+    c.tail=true;check(true,true);check(false,false);
+    c.tail=false;c.next=&a;check(true,true);check(false,false);
+    c.next=nullptr;a.prev=&c;check(true,true);
+    c.next=&b;check(true,false);check(false,false);
+}
+}
 int main(int argc,char** argv){
     try{
-        if(argc<2||argc>6)throw amglb::Error("Expected GLB, optional target, omit/keep, part number and fit.");
+        if(argc==2&&std::string(argv[1])=="--walk"){CheckSplineTraversal();return 0;}
+        if(argc<2||argc>7)throw amglb::Error("Expected GLB, optional target, omit/keep, part number, fit/plain and mdl/mirror.");
         amglb::ImportOptions options;
         if(argc>=3){size_t used=0;options.targetPatches=std::stoull(argv[2],&used);if(argv[2][used])throw amglb::Error("Invalid target.");}
         if(argc>=4){
@@ -19,15 +55,26 @@ int main(int argc,char** argv){
             else if(std::string(argv[3])!="keep")throw amglb::Error("Invalid omission option.");
         }
         if(argc>=5)options.partNumber=std::stoull(argv[4]);
-        if(argc==6){
-            if(std::string(argv[5])!="fit")throw amglb::Error("Invalid fitting option.");
-            options.fitSplines=true;
+        if(argc>=6){
+            options.fitSplines=std::string(argv[5])=="fit";
+            if(!options.fitSplines&&std::string(argv[5])!="plain")throw amglb::Error("Invalid fitting option.");
         }
         std::ifstream input(argv[1],std::ios::binary);
         if(!input)throw amglb::Error("Cannot read fixture.");
         std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)),{});
         const auto source=amglb::ReadGLB(bytes);auto plan=amglb::BuildImportPlan(source,options);
         const double scale=amglb::SuggestedScale(std::filesystem::path(argv[1]).stem().string());
+        if(argc==7){
+            const bool mirror=std::string(argv[6])=="mirror";
+            if(!mirror&&std::string(argv[6])!="mdl")throw amglb::Error("Invalid model output option.");
+            const auto bytesToSave=amglb::WriteModel(plan,scale,mirror,"Test <model>\nName=BOGUS");
+            std::ofstream model;
+            model.exceptions(std::ios::badbit|std::ios::failbit);
+            model.open("fixture.mdl",std::ios::binary);
+            model<<bytesToSave;model.close();
+        }
+        size_t sourceVertices=0;
+        for(const auto& part:source.parts)sourceVertices+=part.vertices.size();
         size_t nativeContacts=0,controlPoints=0,smooth=0;
         size_t boundary=0,geometricBoundary=0,threeWay=0,highValence=0,splineCount=0,closed=0,materialGroups=0,seams=0,copies=0,components=0,largest=0;double area=0;
         std::map<uint32_t,size_t> materials;
@@ -137,6 +184,7 @@ int main(int argc,char** argv){
         if(seams!=plan.seamEdges||copies!=plan.seamCopies||boundary!=geometricBoundary+2*seams)
             throw amglb::Error("Fallback seam reporting does not match actual topology.");
         std::cout<<std::setprecision(12)<<"{\"triangles\":"<<plan.inputTriangles<<",\"quads\":"<<plan.outputQuads
+            <<",\"source_vertices\":"<<sourceVertices
             <<",\"cm_per_unit\":"<<scale<<",\"native_contacts\":"<<nativeContacts<<",\"control_points\":"<<controlPoints
             <<",\"smooth\":"<<smooth<<",\"fitted_shells\":"<<plan.fittedShells<<",\"fitted_quads\":"<<plan.fittedQuads
             <<",\"curved_pairs\":"<<plan.curvedPairs<<",\"paired\":"<<plan.pairedQuads<<",\"subdivided\":"<<plan.subdividedComponents

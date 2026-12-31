@@ -7,6 +7,7 @@ import math
 import os
 from pathlib import Path
 import random
+import re
 import shutil
 import struct
 import subprocess
@@ -197,13 +198,14 @@ class GLBImportTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.temporary.cleanup()
 
-    def run_file(self, data=None, binary=None, raw=None, valid=True, target=0, omit=False, name='fixture.glb', part=0, fit=False):
+    def run_file(self, data=None, binary=None, raw=None, valid=True, target=0, omit=False, name='fixture.glb', part=0, fit=False, save=None):
         path = self.work / name
         path.write_bytes(raw if raw is not None else encode(data, binary))
         args=[str(self.executable), str(path), str(target)]
-        if omit or part or fit:args.append('omit' if omit else 'keep')
-        if part or fit:args.append(str(part))
-        if fit:args.append('fit')
+        if omit or part or fit or save:args.append('omit' if omit else 'keep')
+        if part or fit or save:args.append(str(part))
+        if fit or save:args.append('fit' if fit else 'plain')
+        if save:args.append(save)
         result = subprocess.run(args, cwd=self.work, env=self.env, capture_output=True, text=True, timeout=30 if target else 10)
         self.assertIn(result.returncode, (0, 1), result.stderr)
         self.assertNotIn('Sanitizer', result.stderr)
@@ -213,6 +215,82 @@ class GLBImportTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertTrue(result.stderr.strip())
         return result.stderr
+
+    def test_loop_tail_is_visited_without_fetching_a_successor(self):
+        subprocess.run([str(self.executable),'--walk'],cwd=self.work,env=self.env,check=True,timeout=10)
+
+    def test_shared_position_buffers_only_retain_referenced_vertices(self):
+        points=[(0,0,0),(1,0,0),(1,1,0),(0,1,0)]+[(k/16384,2,0) for k in range(16380)]
+        data,binary=fixture(points)
+        data['nodes']=[{'mesh':0,'translation':[3*k,0,0]} for k in range(24)]
+        data['scenes'][0]['nodes']=list(range(24))
+        p=self.run_file(data,binary)
+        self.assertEqual((p['parts'],p['quads'],p['source_vertices']),(24,24,96))
+
+    def check_mdl(self, summary):
+        raw=(self.work/'fixture.mdl').read_bytes()
+        self.assertEqual(int(re.search(rb'FileInfoPos=(\d+)',raw)[1]),raw.index(b'<FileInfo>'))
+        self.assertNotIn(b'\n',raw.replace(b'\r\n',b''))
+        self.assertNotIn(b'Name=BOGUS',raw)
+        content=raw.decode('ascii').replace('\r\n','\n')
+        def blocks(tag):
+            return re.findall('<'+tag+'>\n(.*?)</'+tag+'>',content,re.S)
+        positions,head,forward,backward={},{},{},{}
+        paths=blocks('SPLINE')
+        self.assertEqual(len(paths),summary['splines'])
+        smooth=0
+        for path in paths:
+            ids=[]
+            for line in path.splitlines():
+                flags,kind,cp,*rest=line.split()
+                flags,kind,cp=map(int,(flags,kind,cp))
+                self.assertIn(flags,(262144,262145,262148,262149))
+                smooth+=flags&1
+                self.assertEqual(cp,len(head)+1)
+                head[cp]=int(rest[0]) if kind else cp
+                if not kind:positions[cp]=tuple(map(float,rest[:3]))
+                ids.append(cp)
+            if flags&4:ids.append(ids[0])
+            for a,b in zip(ids,ids[1:]):
+                forward[a]=b
+                backward[b]=a
+        self.assertEqual((len(head),len(positions),smooth),
+                         (summary['control_points'],summary['vertices'],summary['smooth']))
+        self.assertEqual(set(head.values()),set(positions))
+        corners=[]
+        for row in blocks('PATCHES')[0].splitlines():
+            flags,*points=map(int,row.split())
+            self.assertEqual(len(points),4)
+            ring=[head[cp] for cp in points]
+            self.assertEqual(len(set(ring)),4)
+            for i,cp in enumerate(points):
+                neighbor=(forward if flags&(8<<i) else backward)[cp]
+                self.assertEqual(head[neighbor],ring[(i+1)%4])
+            corners.append(ring)
+        self.assertEqual(len(corners),summary['quads'])
+        self.assertEqual(len(blocks('GROUP')),summary['parts']+summary['seamed_parts']+summary['material_groups'])
+        self.assertEqual(content.count('DiffuseColor='),summary['material_groups'])
+        return positions,corners
+
+    def test_mdl_pipe_turns_positions_and_mirror_winding(self):
+        data,binary=pipe_fixture([(i,1,0) for i in range(21)])
+        results=[]
+        for mode in ('mdl','mirror'):
+            p=self.run_file(data,binary,target=7000,fit=True,save=mode,name='Pipe_cm.glb')
+            self.assertEqual((p['quads'],p['smooth']),(4,8))
+            results.append(self.check_mdl(p))
+        (pos,faces),(reflected,flipped)=results
+        self.assertEqual(max(p[2] for p in pos.values()),20)
+        self.assertEqual(reflected,{cp:(x,y,-z) for cp,(x,y,z) in pos.items()})
+        self.assertEqual(flipped,[[a,d,c,b] for a,b,c,d in faces])
+
+    def test_mdl_colors_seams_and_omission(self):
+        for name in ('simple_sword','two_color_parts','mixed_region'):
+            with self.subTest(model=name):
+                p=self.run_file(raw=(SOURCE/'examples'/(name+'.glb')).read_bytes(),save='mdl',omit=name=='mixed_region')
+                self.check_mdl(p)
+        error=self.run_file(*fixture([(0,0,0),(1,0,0),(0,1,0)],[0,1,2]),valid=False,save='mdl',omit=True)
+        self.assertIn('No four-sided patches',error)
 
     def test_quad_reconstruction_and_area(self):
         p = self.run_file(*fixture())

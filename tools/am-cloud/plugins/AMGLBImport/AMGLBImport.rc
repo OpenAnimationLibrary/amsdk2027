@@ -3,7 +3,7 @@
 LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 IDD_IMPORT DIALOGEX 0, 0, 365, 332
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "GLB Import 0.1.11 - Quad Patches"
+CAPTION "GLB Import 0.1.12 - Quad Patches"
 FONT 9, "Segoe UI"
 BEGIN
     LTEXT "Import:", -1, 10, 12, 38, 12
@@ -19,8 +19,9 @@ BEGIN
     AUTOCHECKBOX "Mirror Z axis", IDC_MIRROR, 232, 214, 105, 14
     LTEXT "GLB files normally use meters (100 cm per unit).", IDC_UNIT_HINT, 10, 231, 345, 12
     LTEXT "", IDC_DIMENSIONS, 10, 246, 345, 12
-    LTEXT "The target is approximate. Check the actual patch and control point counts before importing. Use 0 for the original peaked conversion.", -1, 10, 263, 345, 24
-    AUTOCHECKBOX "Open the model view when finished", IDC_OPEN_VIEW, 10, 290, 345, 13
-    DEFPUSHBUTTON "Import", IDOK, 239, 310, 55, 14
+    LTEXT "Save MDL writes a new model file without changing the project. Open the file separately in A:M. Direct import is experimental and can close A:M.", -1, 10, 263, 345, 24
+    AUTOCHECKBOX "Open a view after direct import", IDC_OPEN_VIEW, 10, 290, 345, 13
+    DEFPUSHBUTTON "Save MDL...", IDOK, 121, 310, 75, 14
+    PUSHBUTTON "Import directly...", IDC_DIRECT, 203, 310, 90, 14
     PUSHBUTTON "Cancel", IDCANCEL, 300, 310, 55, 14
 END
